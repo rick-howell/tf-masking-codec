@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening notes</title>
+<style>
+/*__FONTS__*/
+:root {
+  --base03:#002b36; --base02:#073642; --base01:#586e75; --base00:#657b83;
+  --base0:#839496;  --base1:#93a1a1;  --base2:#eee8d5;  --base3:#fdf6e3;
+  --blue:#268bd2;   --orange:#cb4b16;
+  --serif:"CM Serif","CMU Serif","Latin Modern Roman",Georgia,serif;
+  --mono:"CM Mono","CMU Typewriter Text","Latin Modern Mono",ui-monospace,monospace;
+}
+* { box-sizing:border-box; }
+body { margin:0 auto; max-width:960px; padding:48px 32px 96px; background:var(--base3); color:var(--base01);
+  font:19px/1.55 var(--serif); font-variant-numeric:tabular-nums; }
+h1 { font-size:31px; font-weight:700; color:var(--base02); margin:0 0 16px; line-height:1.25; }
+h2 { font-size:25px; font-weight:700; color:var(--base02); margin:64px 0 0; }
+h3 { font-size:20px; font-weight:400; font-style:italic; color:var(--base02); margin:0 0 8px; }
+p { margin:0 0 16px; max-width:70ch; }
+section.card { padding:32px 0; border-bottom:1px solid var(--base2); }
+.bar { position:sticky; top:0; z-index:5; background:var(--base3); padding:16px 0; border-bottom:1px solid var(--base2);
+  display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+button { font:17px var(--serif); color:var(--base02); background:transparent; border:1px solid var(--base02);
+  border-radius:2px; padding:6px 14px; cursor:pointer; }
+button:hover { background:var(--base2); }
+button.on { background:var(--base02); color:var(--base3); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+button.link { border:none; padding:0; background:none; font-size:17px; color:var(--base02);
+  text-decoration:underline 1px var(--blue); text-underline-offset:0.15em; }
+button.link:hover { text-decoration-thickness:2px; background:none; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+table { border-collapse:collapse; width:100%; font-size:17px; margin:8px 0 24px; }
+th, td { text-align:right; padding:4px 8px; } td { white-space:nowrap; } th:first-child, td:first-child { text-align:left; padding-left:0; }
+th { font-weight:400; font-style:italic; color:var(--base01); border-bottom:1px solid var(--base2); }
+td { color:var(--base02); }
+.file { font:14px var(--mono); color:var(--base01); }
+input[type=range] { flex:1; min-width:180px; accent-color:var(--base02); }
+.time { font-size:17px; min-width:110px; }
+.hints { margin:24px 0; max-width:none; }
+.hints div { margin:4px 0; } .hints .k { margin-right:8px; }
+.hints .d { color:var(--base01); font-size:16px; margin:0 16px 0 4px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+label.lab { display:block; margin:16px 0 8px; color:var(--base02); }
+textarea { width:100%; min-height:88px; font:17px/1.5 var(--serif); color:var(--base02); background:var(--base3);
+  border:1px solid var(--base1); border-radius:2px; padding:8px 10px; resize:vertical; }
+textarea::placeholder { color:var(--base1); }
+.verdict label { margin-right:24px; white-space:nowrap; color:var(--base02); }
+.verdict input { accent-color:var(--base02); }
+.state { font-style:italic; font-size:17px; color:var(--base01); margin-left:12px; }
+.note { font-size:17px; color:var(--base01); }
+@media (max-width:760px) { .grid2 { grid-template-columns:1fr; } body { padding:24px 16px 64px; } }
+</style>
+</head>
+<body>
+<h1>Listening notes</h1>
+<p>One section per excerpt and rate. Listen to the original first, then each version. The buttons share one playback position, so switching compares the same moment; the times under <i>listen here</i> jump a little before a moment worth checking. Keys act on the section you last used: <b>O</b> original, <b>1</b> baseline, <b>2</b> improved, <b>space</b> play or pause.</p>
+
+<div class="bar">
+  <button id="exportMd">Download notes (Markdown)</button>
+  <button id="exportJson">Download backup (JSON)</button>
+  <button id="importBtn">Load backup</button><input type="file" id="importFile" accept=".json" hidden>
+  <span id="status" class="note"></span>
+</div>
+
+<div id="cards"></div>
+
+<h2>General</h2>
+<section class="card">
+  <label class="lab" for="general">Listening setup, observations that hold across conditions, limits of these notes</label>
+  <textarea id="general" style="min-height:120px"></textarea>
+</section>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const KEY = 'listening-notes:' + (DATA ? DATA.storageId : 'none');
+const VERDICTS = [['improved', 'Improved better'], ['baseline', 'Baseline better'], ['same', 'No difference heard'], ['unsure', 'Unsure']];
+
+// ---------------------------------------------------------------- notes storage
+let NOTES = { cards: {}, general: '' };
+try { NOTES = JSON.parse(localStorage.getItem(KEY)) || NOTES; } catch (e) {}
+NOTES.cards = NOTES.cards || {};
+let saveTimer = 0;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(NOTES)); $('status').textContent = 'Saved in this browser at ' + new Date().toLocaleTimeString(); }
+    catch (e) { $('status').textContent = 'Could not save in the browser: download a backup.'; }
+  }, 300);
+}
+const note = id => (NOTES.cards[id] = NOTES.cards[id] || { baseline: '', improved: '', verdict: '', difference: '' });
+
+// ---------------------------------------------------------------- players
+const P = {};                                  // card id -> {audio: {O,baseline,improved}, sel, ...}
+let lastCard = null;
+const fmtT = t => (Number.isFinite(t) ? t : 0).toFixed(2) + ' s';
+function player(card) {
+  if (P[card.id]) return P[card.id];
+  const mk = src => { const a = new Audio(src); a.preload = 'metadata'; return a; };
+  const p = P[card.id] = { audio: { O: mk(card.original), baseline: mk(card.versions.baseline.file), improved: mk(card.versions.improved.file) }, sel: 'O' };
+  for (const a of Object.values(p.audio)) {
+    a.addEventListener('timeupdate', () => { if (a === p.audio[p.sel]) ui(card.id); });
+    a.addEventListener('ended', () => ui(card.id));
+    a.addEventListener('loadedmetadata', () => ui(card.id));
+    a.addEventListener('error', () => { $(`err-${card.id}`).textContent = `Could not load ${a.src.split('/').slice(-2).join('/')}. Keep notes.html in outputs/ next to decoded/, with prepared/ one level up.`; });
+  }
+  return p;
+}
+function cur(id) { const p = P[id]; return p ? p.audio[p.sel] : null; }
+function stopOthers(id) { for (const [cid, p] of Object.entries(P)) if (cid !== id) for (const a of Object.values(p.audio)) a.pause(); }
+function select(card, which) {
+  const p = player(card), from = p.audio[p.sel], to = p.audio[which], playing = !from.paused;
+  if (from !== to) { from.pause(); try { to.currentTime = from.currentTime; } catch (e) {} }
+  p.sel = which; lastCard = card;
+  if (playing) { stopOthers(card.id); to.play(); }
+  ui(card.id);
+}
+function toggle(card) {
+  const p = player(card), a = p.audio[p.sel]; lastCard = card;
+  if (a.paused) { stopOthers(card.id); a.play(); } else a.pause();
+  ui(card.id);
+}
+function seek(card, t) {
+  const p = player(card); lastCard = card;
+  for (const a of Object.values(p.audio)) { try { a.currentTime = t; } catch (e) {} }
+  stopOthers(card.id); p.audio[p.sel].play(); ui(card.id);
+}
+function ui(id) {
+  const p = P[id], a = cur(id); if (!a) return;
+  document.querySelectorAll(`[data-card="${id}"][data-src]`).forEach(b => b.classList.toggle('on', b.dataset.src === p.sel));
+  $(`play-${id}`).textContent = a.paused ? 'Play' : 'Pause';
+  const d = a.duration || 10; $(`pos-${id}`).max = d; $(`pos-${id}`).value = a.currentTime;
+  $(`t-${id}`).textContent = `${fmtT(a.currentTime)} / ${fmtT(d)}`;
+}
+
+// ---------------------------------------------------------------- cards
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function cardHtml(c) {
+  const v = c.versions, n = note(c.id);
+  const row = pam => { const x = v[pam];
+    return `<tr><td>${pam}<div class="file">${esc(x.file.split('/').pop())}</div></td>
+      <td>${x.actualKbps.toFixed(3)}</td><td>${x.bytes.toLocaleString()}</td><td>${x.ratio.toFixed(2)}:1</td>
+      <td>${sgn(x.nmrBase)}</td><td>${sgn(x.nmrImpr)}</td><td>${x.preEcho === null ? '—' : sgn(x.preEcho)}</td></tr>`; };
+  const hints = c.hints.map(h => `<div><span class="k">${esc(h.kind)}:</span>${h.items.map(it =>
+    `<button class="link" data-card="${c.id}" data-seek="${it.t}">${esc(it.label)}</button><span class="d">${esc(it.detail)}</span>`).join('')}</div>`).join('');
+  return `<section class="card" id="card-${c.id}">
+    <h3>${c.rate} kb/s target<span class="state" id="badge-${c.id}"></span></h3>
+    <table><tr><th>Version</th><th>Actual kb/s</th><th>Bytes</th><th>Ratio</th><th>NMR vs baseline PAM (dB)</th><th>NMR vs improved PAM (dB)</th><th>Pre-echo above 1.5 kHz (dB)</th></tr>
+      ${row('baseline')}${row('improved')}</table>
+    <div class="row">
+      <button data-card="${c.id}" data-src="O" class="on">Original</button>
+      <button data-card="${c.id}" data-src="baseline">Baseline</button>
+      <button data-card="${c.id}" data-src="improved">Improved</button>
+      <span style="width:16px"></span>
+      <button id="play-${c.id}" data-card="${c.id}" data-play="1">Play</button>
+      <input type="range" id="pos-${c.id}" data-card="${c.id}" min="0" max="10" step="0.01" value="0" aria-label="Position">
+      <span class="time" id="t-${c.id}">0.00 s</span>
+    </div>
+    <p class="note" id="err-${c.id}"></p>
+    <div class="hints"><i>Listen here</i>${hints}</div>
+    <div class="grid2">
+      <div><label class="lab" for="nb-${c.id}">Baseline: what do you hear?</label><textarea id="nb-${c.id}" data-note="${c.id}" data-field="baseline">${esc(n.baseline)}</textarea></div>
+      <div><label class="lab" for="ni-${c.id}">Improved: what do you hear?</label><textarea id="ni-${c.id}" data-note="${c.id}" data-field="improved">${esc(n.improved)}</textarea></div>
+    </div>
+    <label class="lab">Verdict</label>
+    <div class="verdict">${VERDICTS.map(([val, lab]) => `<label><input type="radio" name="v-${c.id}" value="${val}" data-note="${c.id}" data-field="verdict" ${n.verdict === val ? 'checked' : ''}> ${lab}</label>`).join('')}</div>
+    <label class="lab" for="nd-${c.id}">Difference: what and where (optional)</label>
+    <textarea id="nd-${c.id}" data-note="${c.id}" data-field="difference" style="min-height:56px">${esc(n.difference)}</textarea>
+  </section>`;
+}
+const sgn = x => (x < 0 ? '−' : '') + Math.abs(x).toFixed(1);
+function badge(id) {
+  const n = note(id), filled = ['baseline', 'improved'].filter(k => n[k].trim()).length + (n.verdict ? 1 : 0);
+  $(`badge-${id}`).textContent = filled === 3 ? 'notes complete' : `${filled} of 3 filled`;
+}
+function render() {
+  let html = '', last = '';
+  for (const c of DATA.cards) {
+    if (c.excerpt !== last) { html += `<h2>${esc(c.excerpt[0].toUpperCase() + c.excerpt.slice(1))}</h2>`; last = c.excerpt; }
+    html += cardHtml(c);
+  }
+  $('cards').innerHTML = html;
+  $('general').value = NOTES.general || '';
+  DATA.cards.forEach(c => badge(c.id));
+}
+const cardOf = id => DATA.cards.find(c => c.id === id);
+
+// ---------------------------------------------------------------- export / import
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+function markdown() {
+  const vtext = Object.fromEntries(VERDICTS);
+  let md = '# Listening observations\n\nUnblinded notes, one listener; original, baseline and improved compared at the same moments.\n';
+  if ((NOTES.general || '').trim()) md += `\n## General\n\n${NOTES.general.trim()}\n`;
+  let last = '';
+  for (const c of DATA.cards) {
+    const n = note(c.id), v = c.versions;
+    if (c.excerpt !== last) { md += `\n## ${c.excerpt[0].toUpperCase() + c.excerpt.slice(1)}\n`; last = c.excerpt; }
+    md += `\n### ${c.rate} kb/s target (baseline ${v.baseline.actualKbps.toFixed(3)} kb/s, improved ${v.improved.actualKbps.toFixed(3)} kb/s)\n\n`;
+    md += `- **Baseline** (\`${v.baseline.file.split('/').pop()}\`): ${n.baseline.trim() || '_no notes_'}\n`;
+    md += `- **Improved** (\`${v.improved.file.split('/').pop()}\`): ${n.improved.trim() || '_no notes_'}\n`;
+    md += `- **Verdict:** ${n.verdict ? vtext[n.verdict] : '_not given_'}\n`;
+    if (n.difference.trim()) md += `- **Difference:** ${n.difference.trim()}\n`;
+  }
+  return md;
+}
+
+// ---------------------------------------------------------------- wiring
+function init() {
+  render();
+  $('cards').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return; const c = cardOf(b.dataset.card); if (!c) return;
+    if (b.dataset.src) select(c, b.dataset.src);
+    else if (b.dataset.play) toggle(c);
+    else if (b.dataset.seek) seek(c, +b.dataset.seek);
+  });
+  $('cards').addEventListener('input', ev => {
+    const el = ev.target;
+    if (el.type === 'range') { const c = cardOf(el.dataset.card), p = player(c); lastCard = c; for (const a of Object.values(p.audio)) { try { a.currentTime = +el.value; } catch (e) {} } ui(c.id); return; }
+    if (!el.dataset.note) return;
+    note(el.dataset.note)[el.dataset.field] = el.value; badge(el.dataset.note); save();
+  });
+  $('cards').addEventListener('change', ev => { const el = ev.target; if (el.type === 'radio') { note(el.dataset.note).verdict = el.value; badge(el.dataset.note); save(); } });
+  $('general').oninput = () => { NOTES.general = $('general').value; save(); };
+  $('exportMd').onclick = () => download('listening_notes.md', markdown(), 'text/markdown');
+  $('exportJson').onclick = () => download('listening_notes.json', JSON.stringify(NOTES, null, 1), 'application/json');
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!d.cards) throw new Error('no notes in file');
+      NOTES = { cards: d.cards, general: d.general || '' }; save(); render(); $('status').textContent = 'Backup loaded.'; }
+    catch (e) { $('status').textContent = 'Could not read that file: ' + e.message; }
+    ev.target.value = '';
+  };
+  document.addEventListener('keydown', ev => {
+    if (!lastCard || ['TEXTAREA', 'INPUT'].includes(ev.target.tagName) && ev.target.type !== 'range') return;
+    const map = { o: 'O', '1': 'baseline', '2': 'improved' }, k = ev.key.toLowerCase();
+    if (k === ' ') { ev.preventDefault(); toggle(lastCard); } else if (map[k]) select(lastCard, map[k]);
+  });
+}
+if (DATA) init(); else document.body.insertAdjacentHTML('beforeend', '<p>No data embedded. Run <code>python notes.py</code>.</p>');
+</script>
+</body>
+</html>

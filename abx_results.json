@@ -1,0 +1,191 @@
+{
+ "created": "2026-12-03T21:42:43.079Z",
+ "trials": 12,
+ "comparisons": [
+  {
+   "id": "speech-64",
+   "startS": 0.55,
+   "seconds": 4
+  },
+  {
+   "id": "harpsichord-64",
+   "startS": 0.55,
+   "seconds": 4
+  }
+ ],
+ "results": {
+  "speech-64": [
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "B",
+    "prefer": "none"
+   }
+  ],
+  "harpsichord-64": [
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "B",
+    "prefer": "none"
+   }
+  ]
+ },
+ "notes": ""
+}

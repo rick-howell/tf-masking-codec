@@ -1,0 +1,104 @@
+{
+ "created": "2026-12-03T22:34:40.288Z",
+ "trials": 12,
+ "pams": [
+  "improved",
+  "fitted"
+ ],
+ "comparisons": [
+  {
+   "id": "castanets-64",
+   "startS": 2.75,
+   "seconds": 4
+  }
+ ],
+ "results": {
+  "castanets-64": [
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "A",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "fitted",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "A"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "A",
+    "answer": "A",
+    "prefer": "B"
+   },
+   {
+    "a": "fitted",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "fitted",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "B",
+    "answer": "A",
+    "prefer": "B"
+   },
+   {
+    "a": "fitted",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "A"
+   },
+   {
+    "a": "improved",
+    "b": "fitted",
+    "x": "A",
+    "answer": "A",
+    "prefer": "none"
+   }
+  ]
+ },
+ "notes": ""
+}

@@ -1,0 +1,59 @@
+{
+ "cards": {
+  "speech-64": {
+   "baseline": "Very watery sounding, transients totally smeared",
+   "improved": "Better high end I think. Hard to quantify how this is better other than vibes.",
+   "verdict": "improved",
+   "difference": ""
+  },
+  "speech-96": {
+   "baseline": "No difference",
+   "improved": "No difference",
+   "verdict": "same",
+   "difference": ""
+  },
+  "speech-128": {
+   "baseline": "No difference",
+   "improved": "No difference",
+   "verdict": "same",
+   "difference": ""
+  },
+  "harpsichord-64": {
+   "baseline": "Attacks smeared",
+   "improved": "Better transient retention and clarity",
+   "verdict": "improved",
+   "difference": ""
+  },
+  "harpsichord-96": {
+   "baseline": "Again basically no difference",
+   "improved": "No difference",
+   "verdict": "same",
+   "difference": ""
+  },
+  "harpsichord-128": {
+   "baseline": "No difference",
+   "improved": "No difference",
+   "verdict": "same",
+   "difference": ""
+  },
+  "castanets-64": {
+   "baseline": "Very noticeable attack smearing. ",
+   "improved": "Clear transients!",
+   "verdict": "improved",
+   "difference": ""
+  },
+  "castanets-96": {
+   "baseline": "No difference",
+   "improved": "No difference",
+   "verdict": "same",
+   "difference": ""
+  },
+  "castanets-128": {
+   "baseline": "No difference",
+   "improved": "No difference",
+   "verdict": "",
+   "difference": ""
+  }
+ },
+ "general": "Listened through headphones. Hard to tell any significant difference since I'm not a very good listener. "
+}

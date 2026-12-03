@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codec inspector</title>
+<style>
+:root { --bg:#fcfcfb; --panel:#ffffff; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781; --grid:#e8e7e1; --axis:#c3c2b7; --border:rgba(11,11,11,.12);
+  --sig:#b4b2a9; --c-baseline:#eb6834; --c-improved:#2a78d6; --sel:#0b0b0b; }
+@media (prefers-color-scheme: dark) { :root { --bg:#151515; --panel:#1c1c1b; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781; --grid:#2c2c2a; --axis:#444441;
+  --border:rgba(255,255,255,.12); --sig:#5f5e5a; --c-baseline:#d95926; --c-improved:#3987e5; --sel:#f0efec; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:20px 24px 40px; background:var(--bg); color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+h1 { font-size:20px; font-weight:500; margin:0 0 2px; } h2 { font-size:15px; font-weight:500; margin:0 0 6px; }
+.sub { color:var(--ink2); margin:0 0 14px; font-size:13px; }
+.controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:12px; font-size:13px; color:var(--ink2); }
+select { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:3px 6px; }
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:14px; }
+.grid2 { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:14px; }
+canvas { display:block; width:100%; cursor:crosshair; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--ink2); margin:0 0 6px; }
+.legend span { display:inline-flex; align-items:center; gap:5px; }
+.sw { width:16px; height:0; border-top:2px solid; display:inline-block; } .sw.dash { border-top-style:dashed; } .sw.box { height:10px; border:none; border-radius:2px; }
+table { border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums; }
+th, td { text-align:right; padding:3px 6px; border-bottom:1px solid var(--grid); } th:first-child, td:first-child { text-align:left; color:var(--ink2); font-weight:400; }
+th { font-weight:500; } .note { color:var(--muted); font-size:12px; margin-top:6px; }
+.onsets { max-height:220px; overflow:auto; } .onsets tr { cursor:pointer; } .onsets tr:hover td { background:var(--grid); }
+.good { color:#0ca30c; } .bad { color:#d03b3b; }
+@media (max-width: 900px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<h1>Codec inspector</h1>
+<p class="sub">Levels in dB SPL per MDCT line (full-scale sine = 96 dB SPL). Thresholds are each PAM's band allowances computed from the input. NMR = measured noise − threshold. Click the heatmap or any chart to select a frame and band; arrow keys step through frames (←/→) and bands (↑/↓).</p>
+
+<div class="controls">
+  <label>Excerpt <select id="excerpt"></select></label>
+  <label>Rate <select id="rate"></select></label>
+  <label>Model A <select id="pamA"></select></label>
+  <label>Model B <select id="pamB"></select></label>
+  <label>Heatmap <select id="metric">
+    <option value="nmr">NMR of model A</option><option value="nmrdiff">NMR, B − A</option>
+    <option value="smr">SMR (input)</option><option value="bits">Bits of model A</option>
+    <option value="bitsdiff">Bits, B − A</option><option value="tonality" id="featOpt">Improved-PAM feature</option></select></label>
+  <label>Reference threshold <select id="ref"><option value="baseline">baseline PAM</option><option value="improved" selected>improved PAM</option></select></label>
+</div>
+
+<div class="panel">
+  <h2 id="hmTitle">Overview</h2>
+  <div class="legend" id="hmLegend"></div>
+  <canvas id="heat" height="250"></canvas>
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h2 id="fvTitle">Frame view</h2>
+    <div class="legend" id="lineLegend"></div>
+    <canvas id="frame" height="250"></canvas>
+    <h2 style="margin-top:10px">Bits per band in this frame</h2>
+    <canvas id="frameBits" height="120"></canvas>
+  </div>
+  <div class="panel">
+    <h2 id="roTitle">Selected band</h2>
+    <table id="readout"></table>
+    <p class="note">SMR and NMR use the reference threshold chosen above, except where a row names one. Predicted floor = W·Δ²/12 from the band's step size; empty for all-zero bands, whose noise is the signal itself.</p>
+  </div>
+</div>
+
+<div class="panel">
+  <h2 id="bvTitle">Band over time</h2>
+  <canvas id="band" height="220"></canvas>
+  <h2 style="margin-top:10px">Bits in this band per frame</h2>
+  <canvas id="bandBits" height="110"></canvas>
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h2>Error envelope around the selected frame (2.67 ms blocks)</h2>
+    <div class="controls" style="margin-bottom:4px"><label>Band <select id="envBand"><option value="hf" selected>above 1.5 kHz</option><option value="full">full band</option></select></label></div>
+    <div class="legend" id="envLegend"></div>
+    <canvas id="env" height="230"></canvas>
+    <p class="note">Shaded: the selected frame's 2048-sample window. Vertical lines: detected onsets. Pre-echo shows as error rising before an onset while the input is still quiet.</p>
+  </div>
+  <div class="panel">
+    <h2>Pre-echo at detected onsets</h2>
+    <p class="note" style="margin-top:0" id="onsetNote">Error vs input energy in the 40–5 ms before each onset (dB, lower is better). Click a row to jump.</p>
+    <div class="onsets"><table id="onsetTable"></table></div>
+  </div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+
+// ---------------------------------------------------------------- theme (read once)
+let COL = {}, DARK = false;
+function readTheme() {
+  const st = getComputedStyle(document.documentElement), g = n => st.getPropertyValue(n).trim();
+  DARK = matchMedia('(prefers-color-scheme: dark)').matches;
+  COL = { grid: g('--grid'), muted: g('--muted'), ink2: g('--ink2'), sig: g('--sig'), sel: g('--sel'), pam: {} };
+  for (const p of ['baseline', 'improved']) COL.pam[p] = g('--c-' + p);
+}
+const colorOf = p => COL.pam[p] || COL.ink2;
+
+// ---------------------------------------------------------------- decode everything once
+function i16(b64, scale) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const v = new Int16Array(u8.buffer), out = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) out[i] = v[i] === -32768 ? NaN : v[i] / scale;
+  return out;
+}
+const X = {};
+function prepare() {
+  for (const [name, e] of Object.entries(DATA.excerpts)) {
+    const P = { K: e.K, B: e.B, onsets: e.onsets, signal: i16(e.signal, 10),
+      thr: { baseline: i16(e.thr.baseline, 10), improved: i16(e.thr.improved, 10) },
+      ton: i16(e.feature, 1000), envIn: i16(e.envIn, 10), envInHf: i16(e.envInHf, 10), conds: {} };
+    for (const [rate, byPam] of Object.entries(e.conditions)) {
+      P.conds[rate] = {};
+      for (const [pam, c] of Object.entries(byPam)) P.conds[rate][pam] = {
+        actualKbps: c.actualKbps, frameBits: c.frameBits, preEcho: c.preEcho, preEchoFull: c.preEchoFull,
+        bits: i16(c.bits, 1), riceK: i16(c.riceK, 1), sf: i16(c.sf, 1), g: i16(c.g, 1),
+        noise: i16(c.noise, 10), floor: i16(c.floor, 10), errEnv: i16(c.errEnv, 10), errEnvHf: i16(c.errEnvHf, 10) };
+    }
+    X[name] = P;
+  }
+}
+
+const S = { excerpt: null, rate: null, A: 'baseline', B: 'improved', metric: 'nmr', ref: 'improved', k: 0, b: 20, env: 'hf' };
+const edges = DATA ? DATA.bandEdgesHz : [];
+const FEAT = (DATA && DATA.featureLabel) || 'Improved-PAM feature';
+if (DATA) document.getElementById('featOpt').textContent = FEAT;
+const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 0 : 1) + 'k' : Math.round(f) + '';
+const ex = () => X[S.excerpt];
+const cond = p => { const c = ex().conds[S.rate]; return c ? c[p] : null; };
+const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? '—' : v.toFixed(d);
+
+// ---------------------------------------------------------------- canvas helpers
+function setup(cv) {
+  const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = +cv.getAttribute('height');
+  const W = Math.round(w * r), H = Math.round(h * r);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.height = h + 'px'; }
+  const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle';
+  return { g, w, h };
+}
+const PAD = { l: 52, r: 12, t: 8, b: 24 };
+const frameBox = c => ({ x0: PAD.l, x1: c.w - PAD.r, y0: PAD.t, y1: c.h - PAD.b });
+function yAxis(c, box, lo, hi, step) {
+  const g = c.g; g.strokeStyle = COL.grid; g.fillStyle = COL.muted; g.lineWidth = 1; g.textAlign = 'right';
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = box.y1 - (v - lo) / (hi - lo) * (box.y1 - box.y0);
+    g.beginPath(); g.moveTo(box.x0, y); g.lineTo(box.x1, y); g.stroke(); g.fillText(String(v), box.x0 - 6, y);
+  }
+}
+function bandXAxis(c, box, B) {
+  const g = c.g; g.fillStyle = COL.muted; g.textAlign = 'center';
+  [0, 8, 16, 24, 32, 40, B].forEach(b => g.fillText(fmtHz(edges[Math.min(b, B)]), box.x0 + b / B * (box.x1 - box.x0), c.h - 10));
+}
+function timeXAxis(c, box, t0, t1) {
+  const g = c.g; g.fillStyle = COL.muted; g.textAlign = 'center';
+  const span = t1 - t0, step = span > 4 ? 1 : span > 1 ? 0.2 : 0.05;
+  for (let t = Math.ceil(t0 / step) * step; t <= t1 + 1e-9; t += step)
+    g.fillText(t.toFixed(step < 0.1 ? 2 : 1) + ' s', box.x0 + (t - t0) / span * (box.x1 - box.x0), c.h - 10);
+}
+function line(c, xs, ys, color, opts = {}) {
+  const g = c.g; g.strokeStyle = color; g.lineWidth = opts.w || 1.5; g.setLineDash(opts.dash || []);
+  g.beginPath(); let on = false;
+  for (let i = 0; i < xs.length; i++) {
+    if (!Number.isFinite(ys[i])) { on = false; continue; }
+    on ? g.lineTo(xs[i], ys[i]) : g.moveTo(xs[i], ys[i]); on = true;
+  }
+  g.stroke(); g.setLineDash([]);
+}
+function steps(c, box, vals, lo, hi, color, opts) {      // one horizontal segment per band
+  const B = vals.length, xs = [], ys = [], W = (box.x1 - box.x0) / B;
+  for (let b = 0; b < B; b++) {
+    const v = Number.isFinite(vals[b]) ? box.y1 - (Math.max(lo, Math.min(hi, vals[b])) - lo) / (hi - lo) * (box.y1 - box.y0) : NaN;
+    xs.push(box.x0 + b * W, box.x0 + (b + 1) * W); ys.push(v, v);
+  }
+  line(c, xs, ys, color, opts);
+}
+function clip(g, box) { g.save(); g.beginPath(); g.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); g.clip(); }
+const row = (a, k, B) => a.subarray(k * B, (k + 1) * B);
+const col = (a, b, K, B) => { const o = new Float32Array(K); for (let k = 0; k < K; k++) o[k] = a[k * B + b]; return o; };
+function vline(c, box, x) { const g = c.g; g.strokeStyle = COL.sel; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, box.y0); g.lineTo(x, box.y1); g.stroke(); g.setLineDash([]); }
+
+// ---------------------------------------------------------------- heatmap (built once per setting, cached)
+function divColor(v, span) {
+  const t = Math.max(-1, Math.min(1, v / span)), mid = DARK ? [56, 56, 53] : [240, 239, 236];
+  const e = t < 0 ? [42, 120, 214] : [208, 59, 59], a = Math.abs(t);
+  return [mid[0] + (e[0] - mid[0]) * a, mid[1] + (e[1] - mid[1]) * a, mid[2] + (e[2] - mid[2]) * a];
+}
+function seqColor(t) {
+  const lo = DARK ? [28, 28, 27] : [244, 247, 252], hi = DARK ? [133, 183, 235] : [12, 68, 124];
+  t = Math.max(0, Math.min(1, t)); return [lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t, lo[2] + (hi[2] - lo[2]) * t];
+}
+const heatCache = new Map();
+function heatLayer() {
+  const key = [S.excerpt, S.rate, S.A, S.B, S.metric, S.ref, DARK].join('|');
+  if (heatCache.has(key)) return heatCache.get(key);
+  const E = ex(), K = E.K, B = E.B, thr = E.thr[S.ref], a = cond(S.A), bb = cond(S.B) || a;
+  const n = K * B, v = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    switch (S.metric) {
+      case 'nmr': v[i] = a.noise[i] - thr[i]; break;
+      case 'nmrdiff': v[i] = bb.noise[i] - a.noise[i]; break;
+      case 'smr': v[i] = E.signal[i] - thr[i]; break;
+      case 'bits': v[i] = a.bits[i]; break;
+      case 'bitsdiff': v[i] = bb.bits[i] - a.bits[i]; break;
+      case 'tonality': v[i] = E.ton[i]; break;
+    }
+  }
+  let maxBits = 1; if (S.metric === 'bits') for (let i = 0; i < n; i++) if (v[i] > maxBits) maxBits = v[i];
+  const off = document.createElement('canvas'); off.width = K; off.height = B;
+  const og = off.getContext('2d'), img = og.createImageData(K, B);
+  for (let b = 0; b < B; b++) for (let k = 0; k < K; k++) {
+    const x = v[k * B + b];
+    let c3;
+    if (!Number.isFinite(x)) c3 = [128, 128, 128];
+    else if (S.metric === 'bits') c3 = seqColor(Math.sqrt(x / maxBits));
+    else if (S.metric === 'tonality') c3 = seqColor(x);
+    else if (S.metric === 'bitsdiff') c3 = divColor(x, 40);
+    else c3 = divColor(x, 20);
+    const o = ((B - 1 - b) * K + k) * 4;
+    img.data[o] = c3[0]; img.data[o + 1] = c3[1]; img.data[o + 2] = c3[2]; img.data[o + 3] = 255;
+  }
+  og.putImageData(img, 0, 0);
+  const names = { nmr: `NMR of ${S.A} vs ${S.ref} threshold (dB): blue below the mask, red above, ±20 dB full scale`,
+    nmrdiff: `NMR of ${S.B} minus ${S.A} (dB): blue = ${S.B} has less noise relative to the mask, ±20 dB`,
+    smr: `Signal-to-mask ratio of the input vs ${S.ref} threshold (dB), ±20 dB`,
+    bits: `Bits per band and frame, ${S.A} (square-root scale, max ${maxBits})`,
+    bitsdiff: `Bits of ${S.B} minus ${S.A}: red = ${S.B} spends more, ±40 bits`,
+    tonality: `${FEAT} per band (improved PAM), as set by the model` };
+  const layer = { canvas: off, legend: names[S.metric] };
+  heatCache.set(key, layer);
+  return layer;
+}
+function drawHeat() {
+  const c = setup($('heat')), box = frameBox(c), E = ex(), g = c.g, layer = heatLayer();
+  g.imageSmoothingEnabled = false;
+  g.drawImage(layer.canvas, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+  g.fillStyle = COL.muted; g.textAlign = 'right';
+  [0, 8, 16, 24, 32, 40, E.B].forEach(b => g.fillText(fmtHz(edges[Math.min(b, E.B)]), box.x0 - 6, box.y1 - b / E.B * (box.y1 - box.y0)));
+  timeXAxis(c, box, 0, E.K * DATA.hopS);
+  const sx = box.x0 + (S.k + 0.5) / E.K * (box.x1 - box.x0), sy = box.y1 - (S.b + 0.5) / E.B * (box.y1 - box.y0);
+  g.strokeStyle = COL.sel; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(sx, box.y0); g.lineTo(sx, box.y1); g.moveTo(box.x0, sy); g.lineTo(box.x1, sy); g.stroke(); g.setLineDash([]);
+  $('hmLegend').textContent = layer.legend;
+  $('hmTitle').textContent = `Overview: ${S.excerpt}, ${S.rate} kb/s`;
+  $('heat')._map = (x, y) => ({ k: Math.floor((x - box.x0) / (box.x1 - box.x0) * E.K), b: Math.floor((box.y1 - y) / (box.y1 - box.y0) * E.B) });
+}
+
+// ---------------------------------------------------------------- frame view
+function legendHtml(items) {
+  return items.map(([label, color, kind]) => `<span><i class="sw ${kind || ''}" style="border-color:${color};${kind === 'box' ? 'background:' + color : ''}"></i>${label}</span>`).join('');
+}
+function drawFrame() {
+  const c = setup($('frame')), box = frameBox(c), E = ex(), g = c.g, B = E.B, k = S.k, lo = -20, hi = 100;
+  yAxis(c, box, lo, hi, 20); bandXAxis(c, box, B);
+  const Wd = (box.x1 - box.x0) / B, sig = row(E.signal, k, B);
+  clip(g, box);
+  g.fillStyle = COL.sig; g.globalAlpha = 0.45;
+  for (let b = 0; b < B; b++) { const y = box.y1 - (Math.max(lo, Math.min(hi, sig[b])) - lo) / (hi - lo) * (box.y1 - box.y0); g.fillRect(box.x0 + b * Wd, y, Wd, box.y1 - y); }
+  g.globalAlpha = 1;
+  steps(c, box, row(E.thr.baseline, k, B), lo, hi, colorOf('baseline'), { dash: [5, 3], w: 1.5 });
+  steps(c, box, row(E.thr.improved, k, B), lo, hi, colorOf('improved'), { dash: [5, 3], w: 1.5 });
+  for (const p of [S.A, S.B]) {
+    const cd = cond(p); if (!cd) continue;
+    steps(c, box, row(cd.noise, k, B), lo, hi, colorOf(p), { w: 2 });
+    steps(c, box, row(cd.floor, k, B), lo, hi, colorOf(p), { w: 1, dash: [1, 3] });
+  }
+  g.restore();
+  g.strokeStyle = COL.sel; g.lineWidth = 1; g.strokeRect(box.x0 + S.b * Wd + 0.5, box.y0, Wd - 1, box.y1 - box.y0);
+  g.fillStyle = COL.muted; g.textAlign = 'left'; g.fillText('dB SPL / line', box.x0 + 4, box.y0 + 8);
+  $('fvTitle').textContent = `Frame ${k} at ${(k * DATA.hopS).toFixed(3)} s`;
+  $('frame')._map = x => ({ b: Math.floor((x - box.x0) / Wd) });
+
+  const cb = setup($('frameBits')), bx = frameBox(cb), gb = cb.g, models = [S.A, S.B].filter(p => cond(p));
+  let mx = 8; models.forEach(p => { const r = row(cond(p).bits, k, B); for (let b = 0; b < B; b++) mx = Math.max(mx, r[b]); });
+  mx = Math.ceil(mx / 50) * 50 || 50;
+  yAxis(cb, bx, 0, mx, mx / 2); bandXAxis(cb, bx, B);
+  const Wb = (bx.x1 - bx.x0) / B, bw = Wb / (models.length + 0.6);
+  models.forEach((p, i) => {
+    gb.fillStyle = colorOf(p); const r = row(cond(p).bits, k, B);
+    for (let b = 0; b < B; b++) { const h = r[b] / mx * (bx.y1 - bx.y0); gb.fillRect(bx.x0 + b * Wb + 0.3 * bw + i * bw, bx.y1 - h, bw - 1, h); }
+  });
+  gb.strokeStyle = COL.sel; gb.strokeRect(bx.x0 + S.b * Wb + 0.5, bx.y0, Wb - 1, bx.y1 - bx.y0);
+  $('frameBits')._map = x => ({ b: Math.floor((x - bx.x0) / Wb) });
+}
+
+// ---------------------------------------------------------------- band view
+function drawBand() {
+  const c = setup($('band')), box = frameBox(c), E = ex(), g = c.g, K = E.K, B = E.B, b = S.b, lo = -20, hi = 100, T = K * DATA.hopS;
+  yAxis(c, box, lo, hi, 20); timeXAxis(c, box, 0, T);
+  const xs = Array.from({ length: K }, (_, k) => box.x0 + (k + 0.5) / K * (box.x1 - box.x0));
+  const Y = a => Array.from(a, v => Number.isFinite(v) ? box.y1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (box.y1 - box.y0) : NaN);
+  clip(g, box);
+  const sig = Y(col(E.signal, b, K, B));
+  g.fillStyle = COL.sig; g.globalAlpha = 0.45; g.beginPath(); g.moveTo(xs[0], box.y1);
+  for (let k = 0; k < K; k++) g.lineTo(xs[k], Number.isFinite(sig[k]) ? sig[k] : box.y1);
+  g.lineTo(xs[K - 1], box.y1); g.fill(); g.globalAlpha = 1;
+  line(c, xs, Y(col(E.thr.baseline, b, K, B)), colorOf('baseline'), { dash: [5, 3], w: 1.2 });
+  line(c, xs, Y(col(E.thr.improved, b, K, B)), colorOf('improved'), { dash: [5, 3], w: 1.2 });
+  for (const p of [S.A, S.B]) { const cd = cond(p); if (cd) line(c, xs, Y(col(cd.noise, b, K, B)), colorOf(p), { w: 1.5 }); }
+  g.restore();
+  vline(c, box, box.x0 + (S.k + 0.5) / K * (box.x1 - box.x0));
+  $('bvTitle').textContent = `Band ${b} (${fmtHz(edges[b])}–${fmtHz(edges[b + 1])} Hz) over time`;
+  $('band')._map = x => ({ k: Math.floor((x - box.x0) / (box.x1 - box.x0) * K) });
+
+  const cb = setup($('bandBits')), bx = frameBox(cb), models = [S.A, S.B].filter(p => cond(p));
+  const cols = models.map(p => col(cond(p).bits, b, K, B));
+  let mx = 8; cols.forEach(a => { for (let k = 0; k < K; k++) mx = Math.max(mx, a[k]); });
+  mx = Math.ceil(mx / 50) * 50 || 50;
+  yAxis(cb, bx, 0, mx, mx / 2); timeXAxis(cb, bx, 0, T);
+  const xs2 = Array.from({ length: K }, (_, k) => bx.x0 + (k + 0.5) / K * (bx.x1 - bx.x0));
+  models.forEach((p, i) => line(cb, xs2, Array.from(cols[i], v => bx.y1 - v / mx * (bx.y1 - bx.y0)), colorOf(p), { w: 1.2 }));
+  vline(cb, bx, bx.x0 + (S.k + 0.5) / K * (bx.x1 - bx.x0));
+  $('bandBits')._map = x => ({ k: Math.floor((x - bx.x0) / (bx.x1 - bx.x0) * K) });
+}
+
+// ---------------------------------------------------------------- error envelope
+function drawEnv() {
+  const c = setup($('env')), box = frameBox(c), E = ex(), g = c.g, blk = DATA.envBlockS;
+  const tC = S.k * DATA.hopS, t0 = Math.max(0, tC - 0.17), t1 = tC + 0.17, lo = -100, hi = 0;
+  yAxis(c, box, lo, hi, 20); timeXAxis(c, box, t0, t1);
+  const Xt = t => box.x0 + (t - t0) / (t1 - t0) * (box.x1 - box.x0), Y = v => box.y1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (box.y1 - box.y0);
+  clip(g, box);
+  g.fillStyle = COL.grid; g.fillRect(Xt(tC - DATA.hopS), box.y0, Xt(tC + DATA.hopS) - Xt(tC - DATA.hopS), box.y1 - box.y0);
+  const i0 = Math.max(0, Math.floor(t0 / blk)), i1 = Math.ceil(t1 / blk);
+  const series = a => { const xs = [], ys = []; for (let i = i0; i < Math.min(i1, a.length); i++) { xs.push(Xt((i + 0.5) * blk)); ys.push(Y(a[i])); } return [xs, ys]; };
+  const [ix, iy] = series(S.env === 'hf' ? E.envInHf : E.envIn);
+  if (ix.length) { g.fillStyle = COL.sig; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(ix[0], box.y1); ix.forEach((x, i) => g.lineTo(x, iy[i])); g.lineTo(ix[ix.length - 1], box.y1); g.fill(); g.globalAlpha = 1; }
+  for (const p of [S.A, S.B]) { const cd = cond(p); if (cd) { const [x, y] = series(S.env === 'hf' ? cd.errEnvHf : cd.errEnv); line(c, x, y, colorOf(p), { w: 1.5 }); } }
+  g.strokeStyle = COL.ink2; g.lineWidth = 1;
+  E.onsets.forEach(o => { const t = o * blk; if (t >= t0 && t <= t1) { g.beginPath(); g.moveTo(Xt(t), box.y0); g.lineTo(Xt(t), box.y1); g.stroke(); } });
+  g.restore();
+  g.fillStyle = COL.muted; g.textAlign = 'left'; g.fillText('dBFS', box.x0 + 4, box.y0 + 8);
+  $('env')._map = x => ({ t: t0 + (x - box.x0) / (box.x1 - box.x0) * (t1 - t0) });
+}
+
+// ---------------------------------------------------------------- readout + onsets
+function drawReadout() {
+  const E = ex(), k = S.k, b = S.b, i = k * E.B + b, models = [S.A, S.B];
+  const sig = E.signal[i], tb = E.thr.baseline[i], ti = E.thr.improved[i], tr = S.ref === 'baseline' ? tb : ti;
+  const per = (f, d) => models.map(p => { const cd = cond(p); return `<td>${cd ? fmt(f(cd), d) : '—'}</td>`; }).join('');
+  const shared = v => `<td colspan="2" style="text-align:center">${v}</td>`;
+  const coded = cd => cd.riceK[i] >= 0;
+  const rows = [
+    ['Frame offset g (vs own PAM)', per(cd => cd.g[k], 0)],
+    ['Frame bits', per(cd => cd.frameBits[k], 0)],
+    ['Band bits', per(cd => cd.bits[i], 0)],
+    ['Rice parameter k', per(cd => coded(cd) ? cd.riceK[i] : NaN, 0)],
+    ['Step size (dB, 1.5·sf)', per(cd => coded(cd) ? 1.505 * cd.sf[i] : NaN, 1)],
+    ['Input level', shared(fmt(sig))],
+    ['Threshold, baseline PAM', shared(fmt(tb))],
+    ['Threshold, improved PAM', shared(fmt(ti))],
+    [FEAT, shared(fmt(E.ton[i], 2))],
+    ['SMR (input − ref)', shared(fmt(sig - tr))],
+    ['Noise, measured', per(cd => cd.noise[i])],
+    ['Noise floor, predicted', per(cd => cd.floor[i])],
+    ['NMR vs baseline PAM', per(cd => cd.noise[i] - tb)],
+    ['NMR vs improved PAM', per(cd => cd.noise[i] - ti)],
+    ['Actual kb/s (file)', per(cd => cd.actualKbps, 3)],
+  ];
+  $('readout').innerHTML = `<tr><th></th>${models.map(p => `<th style="color:${colorOf(p)}">${p}</th>`).join('')}</tr>` +
+    rows.map(([l, cells]) => `<tr><td>${l}</td>${cells}</tr>`).join('');
+  $('roTitle').textContent = `Band ${b}: ${fmtHz(edges[b])}–${fmtHz(edges[b + 1])} Hz, frame ${k}`;
+}
+let onsetKey = '';
+function drawOnsets() {
+  const key = [S.excerpt, S.rate, S.A, S.B, S.env].join('|');
+  $('envLegend').innerHTML = legendHtml([['input', COL.sig, 'box'], [`error, ${S.A}`, colorOf(S.A)], [`error, ${S.B}`, colorOf(S.B)]]);
+  if (key === onsetKey) return;                    // table only changes with these settings
+  onsetKey = key;
+  const E = ex(), a = cond(S.A), bb = cond(S.B), blk = DATA.envBlockS;
+  const f = S.env === 'hf' ? 'preEcho' : 'preEchoFull', pa = a ? a[f] : [], pb = bb ? bb[f] : [];
+  let html = `<tr><th>Onset</th><th style="color:${colorOf(S.A)}">${S.A}</th><th style="color:${colorOf(S.B)}">${S.B}</th><th>B − A</th></tr>`;
+  const offset = E.onsets.length - Math.max(pa.length, pb.length);   // onsets too early to measure are skipped
+  E.onsets.forEach((o, i) => {
+    const j = i - offset; if (j < 0) return;
+    const d = pb[j] - pa[j], cls = d < -0.5 ? 'good' : d > 0.5 ? 'bad' : '';
+    html += `<tr data-t="${o * blk}"><td>${(o * blk).toFixed(3)} s</td><td>${fmt(pa[j])}</td><td>${fmt(pb[j])}</td><td class="${cls}">${fmt(d)}</td></tr>`;
+  });
+  $('onsetTable').innerHTML = html;
+  $('onsetNote').textContent = `Error vs input energy in the 40–5 ms before each onset, ${S.env === 'hf' ? 'above 1.5 kHz' : 'full band'} (dB, lower is better; follows the envelope's band setting). Click a row to jump.`;
+}
+
+// ---------------------------------------------------------------- drawing, coalesced to one per frame
+function draw() {
+  const E = ex(); S.k = Math.max(0, Math.min(E.K - 1, S.k)); S.b = Math.max(0, Math.min(E.B - 1, S.b));
+  drawHeat(); drawFrame(); drawBand(); drawEnv(); drawReadout(); drawOnsets();
+}
+let pending = false;
+function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+function drawLegends() {
+  $('lineLegend').innerHTML = legendHtml([['input', COL.sig, 'box'], ['threshold, baseline PAM', colorOf('baseline'), 'dash'], ['threshold, improved PAM', colorOf('improved'), 'dash'],
+    [`noise, ${S.A}`, colorOf(S.A)], [`noise, ${S.B}`, colorOf(S.B)], ['predicted floor (dotted)', COL.ink2, 'dash']]);
+}
+
+// ---------------------------------------------------------------- controls
+function fill(sel, values, cur) { sel.innerHTML = values.map(v => `<option ${v == cur ? 'selected' : ''}>${v}</option>`).join(''); }
+function initControls() {
+  const exs = Object.keys(X); S.excerpt = exs[0]; fill($('excerpt'), exs, S.excerpt);
+  const refreshRates = () => { const r = Object.keys(ex().conds).sort((a, b) => a - b); if (!r.includes(S.rate)) S.rate = r[0]; fill($('rate'), r, S.rate); };
+  refreshRates();
+  fill($('pamA'), DATA.pams, S.A); fill($('pamB'), DATA.pams, S.B);
+  const change = fn => e => { fn(e.target.value); drawLegends(); requestDraw(); };
+  $('excerpt').onchange = change(v => { S.excerpt = v; refreshRates(); });
+  $('rate').onchange = change(v => { S.rate = v; });
+  $('pamA').onchange = change(v => { S.A = v; });
+  $('pamB').onchange = change(v => { S.B = v; });
+  $('metric').onchange = change(v => { S.metric = v; });
+  $('ref').onchange = change(v => { S.ref = v; });
+  $('envBand').onchange = change(v => { S.env = v; });
+  const rel = (cv, ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  $('heat').onclick = ev => { const m = $('heat')._map(...rel($('heat'), ev)); S.k = m.k; S.b = m.b; requestDraw(); };
+  ['frame', 'frameBits'].forEach(id => $(id).onclick = ev => { S.b = $(id)._map(...rel($(id), ev)).b; requestDraw(); });
+  ['band', 'bandBits'].forEach(id => $(id).onclick = ev => { S.k = $(id)._map(...rel($(id), ev)).k; requestDraw(); });
+  $('env').onclick = ev => { S.k = Math.round($('env')._map(...rel($('env'), ev)).t / DATA.hopS); requestDraw(); };
+  $('onsetTable').onclick = ev => { const tr = ev.target.closest('tr[data-t]'); if (tr) { S.k = Math.round(+tr.dataset.t / DATA.hopS); requestDraw(); } };
+  document.addEventListener('keydown', ev => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+    if (!d || ev.target.tagName === 'SELECT') return; ev.preventDefault(); S.k += d[0]; S.b += d[1]; requestDraw();
+  });
+  window.addEventListener('resize', requestDraw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readTheme(); drawLegends(); onsetKey = ''; requestDraw(); });
+}
+if (DATA) {
+  readTheme(); prepare(); initControls();
+  const E = ex(), a = cond(S.A);                   // open on model A's worst NMR in a mid band
+  if (a) { const thr = E.thr[S.ref]; let best = -1e9;
+    for (let k = 0; k < E.K; k++) for (let b = 8; b < 40; b++) { const i = k * E.B + b, v = a.noise[i] - thr[i]; if (v > best) { best = v; S.k = k; S.b = b; } } }
+  drawLegends(); draw();
+} else { document.body.insertAdjacentHTML('beforeend', '<p>No data embedded. Run <code>python evaluate.py</code>.</p>'); }
+</script>
+</body>
+</html>

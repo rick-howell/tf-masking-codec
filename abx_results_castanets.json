@@ -1,0 +1,100 @@
+{
+ "created": "2026-12-03T21:48:39.840Z",
+ "trials": 12,
+ "comparisons": [
+  {
+   "id": "castanets-64",
+   "startS": 2.8,
+   "seconds": 4
+  }
+ ],
+ "results": {
+  "castanets-64": [
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "B"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "A",
+    "answer": "A",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "A"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "B",
+    "answer": "B",
+    "prefer": "A"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "baseline",
+    "b": "improved",
+    "x": "B",
+    "answer": "B",
+    "prefer": "B"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "A"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "A"
+   },
+   {
+    "a": "improved",
+    "b": "baseline",
+    "x": "A",
+    "answer": "A",
+    "prefer": "A"
+   }
+  ]
+ },
+ "notes": ""
+}

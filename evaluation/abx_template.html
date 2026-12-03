@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABX listening test</title>
+<style>
+:root { --bg:#fcfcfb; --panel:#ffffff; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781; --grid:#e8e7e1; --border:rgba(11,11,11,.12);
+  --accent:#2a78d6; --accentBg:#e6f1fb; --good:#0ca30c; --bad:#d03b3b; }
+@media (prefers-color-scheme: dark) { :root { --bg:#151515; --panel:#1c1c1b; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781; --grid:#2c2c2a;
+  --border:rgba(255,255,255,.12); --accent:#3987e5; --accentBg:#0c2a4a; } }
+* { box-sizing:border-box; }
+body { margin:0 auto; max-width:860px; padding:24px 24px 48px; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+h1 { font-size:22px; font-weight:500; margin:0 0 4px; } h2 { font-size:17px; font-weight:500; margin:0 0 8px; }
+.sub { color:var(--ink2); margin:0 0 16px; }
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+ul.tips { margin:6px 0 0; padding-left:20px; color:var(--ink2); font-size:14px; }
+button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:7px 14px; cursor:pointer; }
+button:hover { border-color:var(--ink2); } button:disabled { opacity:.45; cursor:default; }
+button.on { background:var(--accentBg); border-color:var(--accent); color:var(--accent); font-weight:500; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.src button { min-width:92px; padding:12px 16px; font-size:16px; }
+.bar { position:relative; height:8px; background:var(--grid); border-radius:4px; cursor:pointer; margin:14px 0 4px; }
+.bar > div { position:absolute; left:0; top:0; bottom:0; background:var(--accent); border-radius:4px; width:0; }
+table { border-collapse:collapse; width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--grid); } th { font-weight:500; color:var(--ink2); }
+.muted { color:var(--muted); font-size:13px; } .good { color:var(--good); } .bad { color:var(--bad); }
+textarea { width:100%; min-height:70px; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px; }
+kbd { font:12px ui-monospace,monospace; border:1px solid var(--border); border-radius:4px; padding:0 4px; }
+.hidden { display:none; }
+</style>
+</head>
+<body>
+<h1 id="title">ABX listening test</h1>
+<p class="sub">Each trial: A and B are the two codec versions in a random order you are not told; X is one of them. Say whether X is A or B, then which of A and B sounded better. Switching keeps the playback position.</p>
+
+<div class="panel">
+  <h2>Before you start</h2>
+  <ul class="tips">
+    <li>Use headphones. Set the volume once, using <b>Original</b>, and leave it.</li>
+    <li>Listen as long as you like and switch as often as you like. The loop repeats the clip.</li>
+    <li>Take a short break between comparisons; ears tire after ~10 minutes.</li>
+    <li>Guessing is fine when you cannot tell. The statistics account for it.</li>
+    <li>Keys: <kbd>O</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>X</kbd> switch, <kbd>Space</kbd> play/stop. Progress is saved in this browser.</li>
+  </ul>
+</div>
+
+<div class="panel" id="listPanel">
+  <h2>Comparisons</h2>
+  <table id="compTable"></table>
+</div>
+
+<div class="panel hidden" id="trialPanel">
+  <div class="row" style="justify-content:space-between"><h2 id="trialTitle"></h2><button id="leave">Back to list</button></div>
+  <p class="muted" id="trialInfo"></p>
+  <div class="row src">
+    <button data-src="O">Original</button><button data-src="A">A</button><button data-src="B">B</button><button data-src="X">X</button>
+  </div>
+  <div class="bar" id="bar"><div id="barFill"></div></div>
+  <div class="row" style="margin-bottom:14px"><button id="play" class="primary">Play</button>
+    <label class="muted"><input type="checkbox" id="loop" checked> loop</label></div>
+  <div id="askX">
+    <p style="margin:0 0 8px">Which one is X?</p>
+    <div class="row"><button id="xIsA">X is A</button><button id="xIsB">X is B</button></div>
+  </div>
+  <div id="askPref" class="hidden">
+    <p style="margin:0 0 8px">Which sounded better?</p>
+    <div class="row"><button data-pref="A">A better</button><button data-pref="B">B better</button><button data-pref="none">No preference</button></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Results</h2>
+  <table id="resTable"></table>
+  <p class="muted">Scores and which version was which are shown only after a comparison is finished. p = chance of scoring at least this well by guessing (one-sided binomial). p &lt; 0.05 counts as an audible difference.</p>
+  <h2 style="margin-top:14px">Notes</h2>
+  <textarea id="notes" placeholder="What did you hear? Where?"></textarea>
+  <div class="row" style="margin-top:10px"><button id="download">Download results (JSON)</button><button id="reset">Reset all results</button><span id="resetNote" class="muted"></span></div>
+  <p class="muted">Then run <code>python abx.py score abx_results.json</code> for the report table.</p>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const [P0, P1] = (DATA && DATA.pams) || ['baseline', 'improved'];
+if (DATA) document.getElementById('title').textContent = `ABX listening test: ${P0} vs ${P1} PAM`;
+const $ = id => document.getElementById(id);
+const KEY = 'abx:' + P0 + '-' + P1 + ':' + (DATA ? DATA.comparisons.map(c => c.id + c.startS).join(',') + ':' + DATA.trials : '');
+
+// ---------------------------------------------------------------- state, saved locally
+function newTrials() {
+  const r = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  return Array.from({ length: DATA.trials }, () => {
+    const aIsBase = r() < 0.5;
+    return { a: aIsBase ? P0 : P1, b: aIsBase ? P1 : P0, x: r() < 0.5 ? 'A' : 'B', answer: null, prefer: null };
+  });
+}
+let ST = null;
+function load() {
+  try { ST = JSON.parse(localStorage.getItem(KEY)); } catch (e) { ST = null; }
+  if (!ST || !ST.results) ST = { results: {}, notes: '' };
+  for (const c of DATA.comparisons) if (!ST.results[c.id]) ST.results[c.id] = newTrials();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) { /* storage unavailable: results still downloadable */ } }
+
+function binomP(k, n) {                    // P(X >= k), X ~ Bin(n, 0.5)
+  let p = 0, c = 1;
+  for (let i = 0; i <= n; i++) { if (i >= k) p += c; c = c * (n - i) / (i + 1); }
+  return p / 2 ** n;
+}
+const doneOf = id => ST.results[id].filter(t => t.answer && t.prefer).length;
+function summary(id) {
+  const t = ST.results[id].filter(t => t.answer && t.prefer), n = t.length, k = t.filter(x => x.answer === x.x).length;
+  const pam = (L, x) => L === 'A' ? x.a : x.b;
+  return { n, k, p: n ? binomP(k, n) : NaN,
+    imp: t.filter(x => x.prefer !== 'none' && pam(x.prefer, x) === P1).length,
+    base: t.filter(x => x.prefer !== 'none' && pam(x.prefer, x) === P0).length,
+    none: t.filter(x => x.prefer === 'none').length };
+}
+
+// ---------------------------------------------------------------- tables
+function renderList() {
+  $('compTable').innerHTML = '<tr><th>Excerpt</th><th>Rate</th><th>Segment</th><th>Progress</th><th></th></tr>' +
+    DATA.comparisons.map(c => {
+      const d = doneOf(c.id), fin = d === DATA.trials;
+      return `<tr><td>${c.excerpt}</td><td>${c.rate} kb/s</td><td>${c.startS.toFixed(2)}–${(c.startS + c.seconds).toFixed(2)} s</td>
+        <td>${d} / ${DATA.trials}</td><td><button data-run="${c.id}" ${fin ? 'disabled' : ''}>${fin ? 'Done' : d ? 'Continue' : 'Start'}</button></td></tr>`;
+    }).join('');
+  $('compTable').querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(b.dataset.run));
+  renderResults();
+}
+function renderResults() {
+  const rows = DATA.comparisons.map(c => {
+    const fin = doneOf(c.id) === DATA.trials;
+    if (!fin) return `<tr><td>${c.excerpt}</td><td>${c.rate} kb/s</td><td colspan="4" class="muted">${doneOf(c.id)} / ${DATA.trials} trials; shown when finished</td></tr>`;
+    const s = summary(c.id), det = s.p < 0.05;
+    return `<tr><td>${c.excerpt}</td><td>${c.rate} kb/s</td><td>${s.k} / ${s.n}</td><td>${s.p.toFixed(3)}</td>
+      <td class="${det ? 'good' : ''}">${det ? 'difference heard' : 'not detected'}</td>
+      <td>${P1} ${s.imp}, ${P0} ${s.base}, none ${s.none}</td></tr>`;
+  });
+  $('resTable').innerHTML = '<tr><th>Excerpt</th><th>Rate</th><th>Correct</th><th>p</th><th>Verdict</th><th>Preferred</th></tr>' + rows.join('');
+}
+
+// ---------------------------------------------------------------- audio
+let ctx = null, cur = null, bufs = null, nodes = null, playing = false, t0 = 0, off = 0, sel = 'O', raf = 0;
+async function decode(c) {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const one = async b64 => { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return ctx.decodeAudioData(u8.buffer); };
+  return { O: await one(c.audio.original), [P0]: await one(c.audio[P0]), [P1]: await one(c.audio[P1]) };
+}
+function trial() { const tr = ST.results[cur.id]; return tr.find(t => !(t.answer && t.prefer)); }
+function srcName(letter) {                 // O / A / B / X -> which buffer
+  const t = trial(); if (letter === 'O') return 'O';
+  const L = letter === 'X' ? t.x : letter; return L === 'A' ? t.a : t.b;
+}
+function gains() {
+  const want = srcName(sel), now = ctx.currentTime;
+  for (const [name, n] of Object.entries(nodes)) {
+    n.g.gain.cancelScheduledValues(now); n.g.gain.setValueAtTime(n.g.gain.value, now);
+    n.g.gain.linearRampToValueAtTime(name === want ? 1 : 0, now + 0.005);
+  }
+  document.querySelectorAll('[data-src]').forEach(b => b.classList.toggle('on', b.dataset.src === sel));
+}
+function stop() {
+  if (nodes) { off = pos(); for (const n of Object.values(nodes)) { try { n.s.stop(); } catch (e) {} } nodes = null; }
+  playing = false; $('play').textContent = 'Play'; cancelAnimationFrame(raf);
+}
+function pos() { const d = bufs.O.duration; if (!playing) return off; const p = off + ctx.currentTime - t0; return $('loop').checked ? p % d : Math.min(p, d); }
+function start(at) {
+  stop(); if (ctx.state === 'suspended') ctx.resume();
+  off = at ?? off; if (off >= bufs.O.duration - 0.01) off = 0;
+  nodes = {}; const when = ctx.currentTime + 0.03;
+  for (const name of ['O', P0, P1]) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bufs[name]; s.loop = $('loop').checked;
+    g.gain.value = name === srcName(sel) ? 1 : 0; s.connect(g).connect(ctx.destination); s.start(when, off); nodes[name] = { s, g };
+  }
+  t0 = when; playing = true; $('play').textContent = 'Stop';
+  nodes.O.s.onended = () => { if (playing && !$('loop').checked) { playing = false; off = 0; nodes = null; $('play').textContent = 'Play'; } };
+  const tick = () => { $('barFill').style.width = (100 * pos() / bufs.O.duration) + '%'; if (playing) raf = requestAnimationFrame(tick); }; tick();
+  gains();
+}
+function choose(letter) { sel = letter; if (nodes) gains(); else document.querySelectorAll('[data-src]').forEach(b => b.classList.toggle('on', b.dataset.src === sel)); }
+
+// ---------------------------------------------------------------- trial flow
+async function run(id) {
+  stop(); cur = DATA.comparisons.find(c => c.id === id);
+  $('trialPanel').classList.remove('hidden'); $('listPanel').classList.add('hidden');
+  $('trialTitle').textContent = `${cur.excerpt}, ${cur.rate} kb/s`; $('trialInfo').textContent = 'Loading audio…';
+  bufs = await decode(cur); off = 0; sel = 'O'; showTrial();
+}
+function showTrial() {
+  const t = trial();
+  if (!t) { stop(); leave(); return; }
+  const i = ST.results[cur.id].indexOf(t);
+  $('trialInfo').textContent = `Trial ${i + 1} of ${DATA.trials} · segment ${cur.startS.toFixed(2)}–${(cur.startS + cur.seconds).toFixed(2)} s of the excerpt`;
+  $('askX').classList.toggle('hidden', !!t.answer); $('askPref').classList.toggle('hidden', !t.answer);
+  choose(t.answer ? 'A' : sel);
+}
+function answer(L) { const t = trial(); t.answer = L; save(); showTrial(); }
+function prefer(p) { const t = trial(); t.prefer = p; save(); off = 0; sel = 'O'; if (playing) start(0); showTrial(); renderResults(); }
+function leave() { stop(); $('trialPanel').classList.add('hidden'); $('listPanel').classList.remove('hidden'); cur = null; renderList(); }
+
+// ---------------------------------------------------------------- controls
+function init() {
+  load(); $('notes').value = ST.notes || ''; renderList();
+  document.querySelectorAll('[data-src]').forEach(b => b.onclick = () => choose(b.dataset.src));
+  $('play').onclick = () => playing ? stop() : start();
+  $('loop').onchange = () => { if (playing) start(pos()); };
+  $('bar').onclick = ev => { const r = $('bar').getBoundingClientRect(); start((ev.clientX - r.left) / r.width * bufs.O.duration); };
+  $('xIsA').onclick = () => answer('A'); $('xIsB').onclick = () => answer('B');
+  document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => prefer(b.dataset.pref));
+  $('leave').onclick = leave;
+  $('notes').oninput = () => { ST.notes = $('notes').value; save(); };
+  $('download').onclick = () => {
+    const blob = new Blob([JSON.stringify({ created: new Date().toISOString(), trials: DATA.trials, pams: [P0, P1],
+      comparisons: DATA.comparisons.map(c => ({ id: c.id, startS: c.startS, seconds: c.seconds })), results: ST.results, notes: ST.notes }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'abx_results.json'; a.click();
+  };
+  let armed = false;
+  $('reset').onclick = () => {
+    if (!armed) { armed = true; $('resetNote').textContent = 'Click again to erase all answers.'; setTimeout(() => { armed = false; $('resetNote').textContent = ''; }, 4000); return; }
+    for (const c of DATA.comparisons) ST.results[c.id] = newTrials(); ST.notes = ''; $('notes').value = ''; save(); armed = false; $('resetNote').textContent = 'Reset.'; renderList();
+  };
+  document.addEventListener('keydown', ev => {
+    if (!cur || ev.target.tagName === 'TEXTAREA') return;
+    const k = ev.key.toLowerCase();
+    if (k === ' ') { ev.preventDefault(); playing ? stop() : start(); }
+    else if ({ o: 'O', a: 'A', b: 'B', x: 'X' }[k]) choose({ o: 'O', a: 'A', b: 'B', x: 'X' }[k]);
+  });
+}
+if (DATA) init(); else document.body.insertAdjacentHTML('beforeend', '<p>No data embedded. Run <code>python abx.py build</code>.</p>');
+</script>
+</body>
+</html>

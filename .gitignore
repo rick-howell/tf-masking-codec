@@ -1,0 +1,24 @@
+# environments and caches
+.venv/
+__pycache__/
+.pytest_cache/
+
+# EBU SQAM source recordings and the excerpts built from them are not
+# redistributed: get the originals (see README) and run prepare_inputs.py
+/*.wav
+/prepared/
+
+# listening pages that embed clips of the original recordings
+/outputs/abx*.html
+
+# course material and papers that are not ours to publish
+/*.pdf
+/AI-Native Audio Codec Project.html
+
+# archives and LaTeX build files
+*.zip
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.log
+report/*.out

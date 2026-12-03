@@ -1,5 +1,7 @@
 # AAC-Style Perceptual Audio Codec
 
+Repository: https://github.com/rick-howell/tf-masking-codec
+
 MDCT + psychoacoustic model + bit-budgeted quantization, 48 kHz mono.
 
 ## Setup (Windows, Python 3.12)

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the time-frequency PAM does</title>
+<style>
+/*__FONTS__*/
+:root {
+  --base03:#002b36; --base02:#073642; --base01:#586e75; --base00:#657b83;
+  --base0:#839496;  --base1:#93a1a1;  --base2:#eee8d5;  --base3:#fdf6e3;
+  --orange:#cb4b16; --blue:#268bd2;
+  --bg:var(--base3); --text:var(--base01); --text-strong:var(--base02); --rule:var(--base2);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0 auto; max-width: 1000px; padding: 48px 32px 96px; color: var(--text);
+  font: 19px/1.55 "CM Serif", "CMU Serif", "Latin Modern Roman", Georgia, serif; }
+h1 { font-size: 31px; line-height: 1.25; color: var(--text-strong); margin: 0 0 16px; }
+p { margin: 0 0 16px; max-width: 68ch; }
+.controls { display: flex; gap: 32px; align-items: baseline; margin: 32px 0 24px; flex-wrap: wrap; }
+label { color: var(--text-strong); }
+select { font: inherit; color: var(--text-strong); background: var(--bg); border: 1px solid var(--base02);
+  border-radius: 2px; padding: 2px 6px; margin-left: 8px; }
+figure { margin: 0 0 40px; }
+canvas { display: block; width: 100%; }
+figcaption { font-size: 17px; margin-top: 8px; max-width: 72ch; }
+#overview { cursor: pointer; }
+#surface { cursor: pointer; }
+.readout { color: var(--text-strong); min-height: 3.2em; }
+.listen { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+button { font: inherit; color: var(--text-strong); background: var(--bg); border: 1px solid var(--base02);
+  border-radius: 2px; padding: 4px 14px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--base02); color: var(--base3); }
+button:disabled { color: var(--base1); border-color: var(--base1); cursor: default; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.key { display: inline-block; width: 14px; height: 10px; vertical-align: baseline; margin-right: 4px; }
+.mono { font-family: "CM Mono", "CMU Typewriter Text", ui-monospace, monospace; font-size: 17px; }
+</style>
+</head>
+<body>
+<h1>What the time-frequency PAM does</h1>
+<p>The baseline model computes one masking curve per 42.7-ms MDCT window and treats the whole window as one instant. The improved model spreads masking across time as well as frequency, on 5.33-ms sub-blocks, so quantization noise that would land before an attack is held down. Pick an excerpt, then click anywhere in the overview to see what the model did to that frame.</p>
+
+<div class="controls">
+  <label>Excerpt <select id="excerpt"></select></label>
+  <label>Rate <select id="rate"></select></label>
+</div>
+
+<figure>
+  <canvas id="overview" data-h="120" tabindex="0" aria-label="Overview of the excerpt; click to choose a frame, arrow keys to step"></canvas>
+  <figcaption>Input level per frame (line) and, below it, how much stricter the improved allowance is than the baseline's, averaged over all 49 bands (bars, 0 to 20 dB). Ticks along the top mark detected onsets. Click or use the arrow keys to choose a frame.</figcaption>
+</figure>
+
+<p class="readout" id="readout" aria-live="polite"></p>
+
+<figure>
+  <canvas id="curves" data-h="360"></canvas>
+  <figcaption>The selected frame: input spectrum per FFT bin, the baseline masking curve, and the improved curve, which is the lowest point of the time-frequency surface wherever the frame's noise lands. Levels in dB SPL, with a full-scale sine at 96 dB.</figcaption>
+</figure>
+
+<figure>
+  <canvas id="surface" data-h="260" aria-label="Masking surface around the frame; click to move to that time"></canvas>
+  <figcaption id="surfaceKey"></figcaption>
+</figure>
+
+<div class="listen" id="listen"></div>
+<p id="listenNote" style="font-size:17px"></p>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { text: css('--base01'), strong: css('--base02'), rule: css('--base2'), faint: css('--base0'),
+            bg: css('--base3'), orange: css('--orange'), blue: css('--blue') };
+const FONT = '15px "CM Serif", Georgia, serif';
+
+// ------------------------------------------------------------------ data
+function i16(b64, scale) {
+  const bin = atob(b64), v = new Int16Array(bin.length / 2), dv = new DataView(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) dv.setUint8(i, bin.charCodeAt(i));
+  for (let i = 0; i < v.length; i++) v[i] = dv.getInt16(2 * i, true);
+  return Float32Array.from(v, x => x / scale);
+}
+function i8(b64) { const bin = atob(b64); return Int8Array.from(bin, c => (c.charCodeAt(0) << 24) >> 24); }
+const EX = {};
+for (const [name, e] of Object.entries(DATA.excerpts)) {
+  EX[name] = { ...e, level: i16(e.level, 10), lowered: i16(e.lowered, 10), loweredMax: i16(e.loweredMax, 10), spectrum: i16(e.spectrum, 10),
+               baseline: i16(e.baseline, 10), improved: i16(e.improved, 10), surface: i8(e.surface) };
+}
+const F = DATA.freqHz, NF = F.length;
+const S = { excerpt: Object.keys(EX)[0], rate: null, k: 0 };
+const ex = () => EX[S.excerpt];
+
+// ------------------------------------------------------------------ canvas helpers
+// Every canvas keeps a fixed CSS height (data-h) and takes its width from the
+// layout; the drawing buffer is resized to match, never the other way round,
+// so redrawing can not change the page's size.
+function setup(cv) {
+  const h = +cv.dataset.h, w = cv.clientWidth, dpr = window.devicePixelRatio || 1;
+  cv.style.height = h + 'px';
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.font = FONT; g.textBaseline = 'middle';
+  return { g, w, h };
+}
+const logX = (f, x0, x1) => x0 + (Math.log(f / F[0]) / Math.log(F[NF - 1] / F[0])) * (x1 - x0);
+function freqAxis(g, x0, x1, y) {
+  g.fillStyle = C.text; g.textAlign = 'center';
+  for (const [f, lab] of [[50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k'],
+                          [5000, '5k'], [10000, '10k'], [20000, '20k Hz']])
+    g.fillText(lab, logX(f, x0, x1), y);
+}
+
+// ------------------------------------------------------------------ overview
+function drawOverview() {
+  const { g, w, h } = setup($('overview')), E = ex(), K = E.K;
+  const x0 = 8, x1 = w - 8, X = k => x0 + (k + 0.5) / K * (x1 - x0), bw = (x1 - x0) / K;
+  const mid = 64;                                             // level above, bars below
+  // selected frame's window (two hops wide)
+  g.fillStyle = C.rule; g.fillRect(X(S.k) - bw, 6, 2 * bw, h - 12);
+  // lowering bars
+  g.fillStyle = C.blue;
+  for (let k = 0; k < K; k++) {
+    const v = Math.min(E.lowered[k], 20) / 20 * (h - mid - 8);
+    if (v > 0.5) g.fillRect(X(k) - bw / 2, mid + 4, Math.max(bw - 0.5, 0.8), v);
+  }
+  // level line
+  g.strokeStyle = C.text; g.lineWidth = 1.5; g.beginPath();
+  for (let k = 0; k < K; k++) {
+    const y = 10 + (-Math.max(E.level[k], -60) / 60) * (mid - 14);
+    k ? g.lineTo(X(k), y) : g.moveTo(X(k), y);
+  }
+  g.stroke();
+  g.strokeStyle = C.faint; g.lineWidth = 1;
+  for (const t of E.onsets) { const x = x0 + t / (K * E.hopS) * (x1 - x0); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 6); g.stroke(); }
+  g.strokeStyle = C.strong; g.beginPath(); g.moveTo(X(S.k), 0); g.lineTo(X(S.k), h); g.stroke();
+}
+function pickFrame(ev) {
+  const r = $('overview').getBoundingClientRect(), K = ex().K;
+  S.k = Math.max(0, Math.min(K - 1, Math.floor((ev.clientX - r.left - 8) / (r.width - 16) * K)));
+  drawFrame();
+}
+
+// ------------------------------------------------------------------ curves
+function drawCurves() {
+  const { g, w, h } = setup($('curves')), E = ex(), k = S.k;
+  const x0 = 44, x1 = w - 150, y0 = 12, y1 = h - 30, lo = -20, hi = 100;
+  const Y = v => y1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (y1 - y0);
+  g.strokeStyle = C.rule; g.lineWidth = 1; g.fillStyle = C.text; g.textAlign = 'right';
+  for (let v = lo; v <= hi; v += 20) { g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke(); g.fillText(v, x0 - 6, Y(v)); }
+  freqAxis(g, x0, x1, h - 12);
+  const row = (arr, off) => Array.from({ length: NF }, (_, i) => arr[off + i]);
+  const line = (vals, color, width, dash) => {
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []); g.beginPath();
+    vals.forEach((v, i) => { const x = logX(F[i], x0, x1); i ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); });
+    g.stroke(); g.setLineDash([]);
+  };
+  const spec = row(E.spectrum, k * NF), base = row(E.baseline, k * NF), impr = row(E.improved, k * NF);
+  line(spec, C.faint, 1);
+  line(E.ath, C.text, 1, [4, 3]);
+  line(base, C.orange, 2);
+  line(impr, C.blue, 2);
+  // direct labels at the right end, kept apart
+  const labels = [[base, 'baseline curve'], [impr, 'improved curve'], [E.ath, 'threshold in quiet'], [spec, 'input']]
+    .map(([v, t]) => ({ y: Y(v.slice(-40, -20).reduce((a, b) => a + b, 0) / 20), t }))
+    .sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 18);
+  g.textAlign = 'left'; g.fillStyle = C.text;
+  labels.forEach(l => g.fillText(l.t, x1 + 10, Math.min(l.y, y1)));
+}
+
+// ------------------------------------------------------------------ surface
+const SPAN = 12;                                                 // sub-blocks either side of the frame centre
+function swatch(v, clip) {                                       // blue (stricter) <- base2 -> orange
+  const t = Math.max(-1, Math.min(1, v / clip)), end = t < 0 ? [38, 139, 210] : [203, 75, 22], mid = [238, 232, 213];
+  const a = Math.abs(t);
+  return mid.map((m, i) => Math.round(m + (end[i] - m) * a));
+}
+function drawSurface() {
+  const { g, w, h } = setup($('surface')), E = ex(), clip = DATA.surfaceClipDb;
+  const x0 = 44, x1 = w - 150, y0 = 8, y1 = h - 30;
+  const centre = 4 * S.k + 4;                                   // frame k's centre is sub-block boundary 4k + 4
+  const s0 = centre - SPAN, n = 2 * SPAN;
+  const img = new ImageData(n, NF);
+  for (let j = 0; j < n; j++) {
+    const s = s0 + j;
+    for (let i = 0; i < NF; i++) {
+      const rgb = (s < 0 || s >= E.S) ? [253, 246, 227] : swatch(E.surface[s * NF + i], clip);
+      const p = ((NF - 1 - i) * n + j) * 4;
+      img.data[p] = rgb[0]; img.data[p + 1] = rgb[1]; img.data[p + 2] = rgb[2]; img.data[p + 3] = 255;
+    }
+  }
+  const off = document.createElement('canvas'); off.width = n; off.height = NF;
+  off.getContext('2d').putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(off, x0, y0, x1 - x0, y1 - y0);
+  // the frame's window and time axis
+  const ms = E.subS * 1000, X = t => x0 + (t / ms + SPAN) / n * (x1 - x0);
+  g.strokeStyle = C.strong; g.lineWidth = 1; g.setLineDash([4, 3]);
+  for (const t of [-E.hopS * 1000, E.hopS * 1000]) { g.beginPath(); g.moveTo(X(t), y0); g.lineTo(X(t), y1); g.stroke(); }
+  g.setLineDash([]);
+  g.fillStyle = C.text; g.textAlign = 'center';
+  for (let t = -60; t <= 60; t += 20) g.fillText((t > 0 ? '+' : '') + t + (t === 60 ? ' ms' : ''), X(t), h - 12);
+  g.textAlign = 'right';
+  for (const [f, lab] of [[100, '100'], [1000, '1k'], [10000, '10k']]) {
+    const y = y1 - Math.log(f / F[0]) / Math.log(F[NF - 1] / F[0]) * (y1 - y0);
+    g.fillText(lab, x0 - 6, y);
+  }
+  // key, as discrete steps
+  g.textAlign = 'left';
+  [-30, -15, 0, 15, 30].forEach((v, i) => {
+    const y = y0 + 10 + i * 22, rgb = swatch(v, clip);
+    g.fillStyle = `rgb(${rgb})`; g.fillRect(x1 + 12, y - 6, 16, 12);
+    g.fillStyle = C.text; g.fillText((v > 0 ? '+' : '') + v + ' dB', x1 + 36, y);
+  });
+}
+function pickSurface(ev) {
+  const cv = $('surface'), r = cv.getBoundingClientRect(), x0 = 44, x1 = r.width - 150;
+  const frac = (ev.clientX - r.left - x0) / (x1 - x0);
+  if (frac < 0 || frac > 1) return;
+  const s = 4 * S.k + 4 - SPAN + Math.floor(frac * 2 * SPAN);
+  S.k = Math.max(0, Math.min(ex().K - 1, Math.round((s - 3.5) / 4)));
+  drawFrame();
+}
+
+// ------------------------------------------------------------------ text, audio
+function readout() {
+  const E = ex(), k = S.k, t = (k * E.hopS).toFixed(3), low = E.lowered[k], top = E.loweredMax[k];
+  const bits = E.bits[S.rate], kb = E.kbps[S.rate];
+  let s = `Frame ${k}, centred at ${t} s. `;
+  s += top > 1 ? `The surface makes the allowance ${low.toFixed(1)} dB stricter than the baseline's on average over the 49 bands, and up to ${top.toFixed(1)} dB in one band. `
+                : 'Here the surface and the baseline agree to within 1 dB in every band. ';
+  if (bits) s += `At ${S.rate} kb/s the baseline spent ${bits.baseline[k].toLocaleString()} bits on this frame and the improved PAM ${bits.improved[k].toLocaleString()} (files at ${kb.baseline.toFixed(1)} and ${kb.improved.toFixed(1)} kb/s).`;
+  $('readout').textContent = s;
+}
+let player = null;
+function play(src, btn) {
+  if (player) { player.pause(); document.querySelectorAll('#listen button').forEach(b => b.setAttribute('aria-pressed', 'false')); }
+  const E = ex(), start = Math.max(0, S.k * E.hopS - 0.6);
+  player = new Audio(src);
+  player.addEventListener('loadedmetadata', () => { player.currentTime = start; player.play(); });
+  player.addEventListener('error', () => { $('listenNote').textContent = `Could not load ${src}. The original excerpts are only in the full project folder (prepared/).`; });
+  btn.setAttribute('aria-pressed', 'true');
+  setTimeout(() => { if (player) player.pause(); btn.setAttribute('aria-pressed', 'false'); }, 1600);
+}
+function listen() {
+  const E = ex(), box = $('listen'), a = E.audio[S.rate] || {};
+  box.innerHTML = '<span>Listen to 1.6 s around this frame:</span>';
+  for (const [label, src] of [['Original', E.original], ['Baseline', a.baseline], ['Improved', a.improved]]) {
+    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', 'false');
+    if (!src) b.disabled = true; else b.onclick = () => play(src, b);
+    box.appendChild(b);
+  }
+  $('listenNote').textContent = 'Audio plays from the files beside this page, so keep it in the outputs folder.';
+}
+
+// ------------------------------------------------------------------ wiring
+function drawFrame() { drawOverview(); drawCurves(); drawSurface(); readout(); listen(); }
+function chooseExcerpt() {
+  const E = ex(), rates = Object.keys(E.bits);
+  $('rate').innerHTML = rates.map(r => `<option value="${r}">${r} kb/s</option>`).join('');
+  S.rate = rates.includes(S.rate) ? S.rate : rates[0]; $('rate').value = S.rate;
+  let best = 0; for (let k = 1; k < E.K; k++) if (E.lowered[k] > E.lowered[best]) best = k;
+  S.k = best;
+  drawFrame();
+}
+$('excerpt').innerHTML = Object.keys(EX).map(n => `<option value="${n}">${n[0].toUpperCase() + n.slice(1)}</option>`).join('');
+$('excerpt').onchange = e => { S.excerpt = e.target.value; chooseExcerpt(); };
+$('rate').onchange = e => { S.rate = e.target.value; readout(); listen(); };
+$('overview').addEventListener('pointerdown', ev => { pickFrame(ev); $('overview').setPointerCapture(ev.pointerId); });
+$('overview').addEventListener('pointermove', ev => { if (ev.buttons) pickFrame(ev); });
+$('overview').addEventListener('keydown', ev => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+  if (step) { S.k = Math.max(0, Math.min(ex().K - 1, S.k + step * (ev.shiftKey ? 10 : 1))); drawFrame(); ev.preventDefault(); }
+});
+$('surface').addEventListener('click', pickSurface);
+$('surfaceKey').textContent = 'The masking surface around the frame, 5.33-ms sub-blocks: surface minus the baseline curve of the frame that owns each sub-block. Blue is stricter than the baseline, orange more lenient. Dashed lines mark the frame’s 2048-sample window. Click to move to another time.';
+// redraw only when the width changes: drawing never changes any size, so this can not loop
+let resizeTimer = 0, lastWidth = 0;
+new ResizeObserver(entries => {
+  const w = Math.round(entries[0].contentRect.width);
+  if (w === lastWidth) return;
+  lastWidth = w; clearTimeout(resizeTimer); resizeTimer = setTimeout(drawFrame, 60);
+}).observe(document.body);
+document.fonts.ready.then(chooseExcerpt);
+</script>
+</body>
+</html>

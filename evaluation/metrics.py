@@ -73,7 +73,6 @@ class Reference:
     signal_db: np.ndarray            # (K, B)
     allowed: dict                    # pam -> (K, B) allowance, MDCT units
     thr_db: dict                     # pam -> (K, B) dB SPL per line
-    feature: np.ndarray              # (K, B) improved PAM band_feature (zeros if none)
     live: np.ndarray                 # (K,) frame not digitally silent
     env_db: np.ndarray               # (n_blocks,) input energy envelope, dBFS
     env_hf_db: np.ndarray            # (n_blocks,) same, above 1.5 kHz
@@ -112,17 +111,12 @@ def detect_onsets(x: np.ndarray, rise_db: float = 10.0, floor_db: float = -60.0,
 def reference(name: str, x: np.ndarray) -> Reference:
     X = mdct(x)
     allowed, thr = {}, {}
-    feature = None
     for pam in REF_PAMS:
         res = PAMS[pam](x, X)
         allowed[pam] = res.allowed_noise
         thr[pam] = band_db(res.allowed_noise)
-        if pam == "improved":
-            feature = getattr(res, "band_feature", None)
-    if feature is None:
-        feature = np.zeros_like(X[:, :len(WIDTHS)])
     return Reference(name=name, x=x, X=X, signal_db=band_db(band_energy(X)),
-                     allowed=allowed, thr_db=thr, feature=feature,
+                     allowed=allowed, thr_db=thr,
                      live=~np.all(X == 0, axis=1),
                      env_db=envelope_db(x), env_hf_db=envelope_db(highpass(x)),
                      onsets=detect_onsets(x))

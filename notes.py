@@ -22,7 +22,6 @@ rebuilding the page. Export them as Markdown (for the report) or JSON
 """
 
 import argparse
-import base64
 import hashlib
 import json
 from pathlib import Path
@@ -31,6 +30,7 @@ import numpy as np
 from scipy.io import wavfile
 
 from evaluation.metrics import ENV_BLOCK, condition, reference, summarize
+from evaluation.page_fonts import font_faces
 from evaluation.paths import find
 
 ROOT = Path(__file__).resolve().parent
@@ -78,26 +78,6 @@ def hints(ref, base, impr):
                   items=[dict(t=round(max(0.0, t - 0.5), 3), label=f"{t:.2f} s", detail=f"NMR {w:+.1f} dB")
                          for t, w in top]))
     return h
-
-
-FONTS = [("CM Serif", "normal", 400, "cm-main-regular.woff2"),
-         ("CM Serif", "italic", 400, "cm-main-italic.woff2"),
-         ("CM Serif", "normal", 700, "cm-main-bold.woff2"),
-         ("CM Mono", "normal", 400, "cm-mono.woff2")]
-
-
-def font_faces() -> str:
-    """Computer Modern (from KaTeX, MIT licence) embedded as data URLs.
-
-    Pages opened from disk cannot load font files beside them (browsers
-    block file:// font requests), so the fonts travel inside the page.
-    """
-    rules = []
-    for family, style, weight, fname in FONTS:
-        b64 = base64.b64encode((ROOT / "evaluation" / "fonts" / fname).read_bytes()).decode("ascii")
-        rules.append(f'@font-face{{font-family:"{family}";font-style:{style};font-weight:{weight};'
-                     f'font-display:block;src:url(data:font/woff2;base64,{b64}) format("woff2")}}')
-    return "\n".join(rules)
 
 
 def storage_id(cards: list[dict]) -> str:

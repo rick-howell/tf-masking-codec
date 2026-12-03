@@ -103,7 +103,7 @@ def fig_pam():
                                       ("Added in the improved PAM (the time axis)", C_IMPR, F_IMPR, True)):
         ax.add_patch(Rectangle((kx, ky), 6, 3.6, facecolor=fill, edgecolor=edge, lw=0.9,
                                ls=(0, (3, 1.6)) if dashed else "-"))
-        t = ax.text(kx + 8, ky + 1.8, label, va="center", color=C_INK, fontsize=7)
+        ax.text(kx + 8, ky + 1.8, label, va="center", color=C_INK, fontsize=7)
         kx += 8 + len(label) * 1.35 + 8
     OUT.mkdir(exist_ok=True)
     fig.savefig(OUT / "fig_pam.png")

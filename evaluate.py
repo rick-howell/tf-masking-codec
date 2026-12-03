@@ -1,7 +1,7 @@
-"""Measure encoded outputs against common thresholds; build the viewer.
+"""Measure encoded outputs against common thresholds.
 
 Usage:  python evaluate.py [--excerpts speech harpsichord] [--rates 64 96 128]
-                           [--pams baseline improved ...] [--no-viewer]
+                           [--pams baseline improved ...]
 
 Reads outputs/encoded/<excerpt>_<pam>_<rate>k_<actual>kbps.pac and the
 matching outputs/decoded/*.wav (run run_all.py first) plus prepared/<excerpt>_48k_mono.wav.
@@ -12,30 +12,25 @@ Writes
   outputs/evaluation.md   per-condition table + improved-vs-baseline pairs
   outputs/evaluation.csv  per-condition numbers
   outputs/evaluation_pairs.csv  improved-minus-baseline numbers
-  outputs/viewer.html     interactive inspection page (open in a browser)
+
+The page that shows what the improved PAM does is built by view_pam.py.
 
 Rows are merged into the existing tables, so evaluating some conditions
-keeps the numbers of the others. The viewer shows
-only the conditions of the current run.
+keeps the numbers of the others.
 
 By default only excerpts whose files exist are evaluated, so the held-out
 castanets excerpt is left out until it has been encoded.
 """
 
 import argparse
-import base64
-import json
 from pathlib import Path
 
 import numpy as np
 from scipy.io import wavfile
 
-from codec.bands import SFB_OFFSETS_48K
-from codec.mdct import M
-from codec.psychoacoustic_improved import FEATURE_LABEL
 from evaluation.paths import find
 from evaluation.tables import update_csv
-from evaluation.metrics import (ENV_BLOCK, REF_PAMS, condition, reference,
+from evaluation.metrics import (REF_PAMS, condition, reference,
                                 summarize)
 
 ROOT = Path(__file__).resolve().parent
@@ -132,60 +127,14 @@ Negative deltas favour the improved PAM. "Bands > mask" shows baseline -> improv
 
 
 # --------------------------------------------------------------------------
-# Viewer
-# --------------------------------------------------------------------------
-def _b64_i16(a, scale=10.0):
-    """dB arrays -> base64 int16 of round(value * scale); NaN -> -32768."""
-    a = np.asarray(a, dtype=np.float64)
-    v = np.where(np.isfinite(a), np.clip(np.round(a * scale), -32767, 32767), -32768)
-    return base64.b64encode(v.astype("<i2").tobytes()).decode("ascii")
-
-
-def viewer_data(refs, conds) -> dict:
-    edges_hz = (SFB_OFFSETS_48K * 48000 / 2 / M).tolist()
-    data = dict(bandEdgesHz=edges_hz, featureLabel=FEATURE_LABEL, hopS=1024 / 48000, envBlockS=ENV_BLOCK / 48000,
-                pams=sorted({c.pam for c in conds}, key=lambda p: (p != "baseline", p != "improved", p)),
-                excerpts={})
-    for name, ref in refs.items():
-        K, B = ref.signal_db.shape
-        ex = dict(K=K, B=B, live=base64.b64encode(ref.live.astype("u1").tobytes()).decode(),
-                  signal=_b64_i16(ref.signal_db),
-                  thr={r: _b64_i16(ref.thr_db[r]) for r in REF_PAMS},
-                  feature=_b64_i16(ref.feature, 1000.0),
-                  envIn=_b64_i16(ref.env_db), envInHf=_b64_i16(ref.env_hf_db),
-                  onsets=ref.onsets.tolist(),
-                  conditions={})
-        for c in [c for c in conds if c.excerpt == name]:
-            ex["conditions"].setdefault(str(c.target_kbps), {})[c.pam] = dict(
-                actualKbps=round(c.actual_kbps, 3), fileBytes=c.file_bytes,
-                bits=_b64_i16(c.bits, 1.0), frameBits=c.frame_bits.tolist(),
-                riceK=_b64_i16(c.rice_k, 1.0), sf=_b64_i16(c.sf, 1.0),
-                g=_b64_i16(c.g, 1.0), noise=_b64_i16(c.noise_db),
-                floor=_b64_i16(c.floor_db), errEnv=_b64_i16(c.err_env_db),
-                errEnvHf=_b64_i16(c.err_env_hf_db),
-                preEcho=[round(float(v), 2) for v in c.pre_echo_db],
-                preEchoFull=[round(float(v), 2) for v in c.pre_echo_full_db])
-        data["excerpts"][name] = ex
-    return data
-
-
-def write_viewer(refs, conds):
-    template = (ROOT / "evaluation" / "viewer_template.html").read_text(encoding="utf-8")
-    payload = json.dumps(viewer_data(refs, conds), separators=(",", ":"))
-    html = template.replace("/*__DATA__*/null", payload)
-    (OUT / "viewer.html").write_text(html, encoding="utf-8")
-
-
-# --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--excerpts", nargs="+", default=EXCERPTS, choices=EXCERPTS)
     ap.add_argument("--rates", nargs="+", type=int, default=[64, 96, 128])
     ap.add_argument("--pams", nargs="+", default=["baseline", "improved"])
-    ap.add_argument("--no-viewer", action="store_true")
     args = ap.parse_args()
 
-    refs, conds, rows, pairs = {}, [], [], []
+    rows, pairs = [], []
     for name in args.excerpts:
         have = [(p, r) for p in args.pams for r in args.rates
                 if paths(name, p, r) is not None]
@@ -194,11 +143,9 @@ def main():
             continue
         _, pcm = wavfile.read(ROOT / "prepared" / f"{name}_48k_mono.wav")
         ref = reference(name, pcm.astype(np.float64) / 32768.0)
-        refs[name] = ref
         by_key = {}
         for pam, rate in have:
             c = condition(ref, *paths(name, pam, rate), pam, rate)
-            conds.append(c)
             by_key[(pam, rate)] = c
             rows.append(summarize(ref, c))
             print(f"{name:12s} {pam:9s} {rate:4d}k  NMR vs base {rows[-1]['nmr_mean_db_vs_baseline']:6.2f} dB, "
@@ -213,9 +160,6 @@ def main():
         raise SystemExit("nothing to evaluate; run run_all.py first")
     write_tables(rows, pairs)
     print(f"wrote {OUT / 'evaluation.md'}")
-    if not args.no_viewer:
-        write_viewer(refs, conds)
-        print(f"wrote {OUT / 'viewer.html'}")
 
 
 if __name__ == "__main__":

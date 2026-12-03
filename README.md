@@ -110,13 +110,16 @@ comparison does not use the fitted values.
 
 ```
 .venv/Scripts/python evaluate.py --excerpts speech harpsichord
+.venv/Scripts/python view_pam.py
 ```
 
-Measures every encoded file against both PAMs' thresholds: NMR, bands above
-the mask, pre-echo at detected onsets. Writes `outputs/evaluation.md` /
-`.csv` and `outputs/viewer.html`, an offline page for inspecting any frame
-and band: bits, step size, predicted and measured noise, SMR and NMR, and the
-error envelope around onsets. See `docs/evaluation.md`.
+`evaluate.py` measures every encoded file against both PAMs' thresholds: NMR,
+bands above the mask, pre-echo at detected onsets. It writes
+`outputs/evaluation.md` / `.csv`. `view_pam.py` builds `outputs/pam_view.html`,
+an offline page that shows what the improved PAM does: where in each excerpt
+it acts, the masking curves of any frame, the time-frequency surface around
+it, the bits each version spent, and the decoded audio. See
+`docs/evaluation.md`.
 
 ## Listening notes
 
@@ -175,7 +178,8 @@ checks the sub-block grid, the envelope, the soft maximum and the frame
 threshold.
 
 `tests/test_evaluation.py` checks that per-band bits add up exactly to the
-frame size, onset detection, the pre-echo window, and the viewer data.
+frame size, onset detection and the pre-echo window. `tests/test_pam_view.py`
+checks the viewer data and its encodings.
 
 `tests/test_paths.py` checks the output naming and the clean-up of old
 files.
@@ -236,15 +240,18 @@ Build with `pdflatex main && bibtex main && pdflatex main && pdflatex main`
 | `abx.py` | Blind ABX listening test: builds `outputs/abx.html`, scores results |
 | `run_all.py` | All excerpts x PAMs x rates, decode check, results table |
 | `outputs/` | Encoded files, decoded WAVs, `results.md` / `results.csv` |
-| `evaluate.py` | Common-reference measurements and the inspector page |
+| `evaluate.py` | Common-reference measurements |
+| `view_pam.py` | Builds the PAM viewer, `outputs/pam_view.html` |
 | `evaluation/metrics.py` | Per-band bits, noise, SMR/NMR, onset detection, pre-echo |
-| `evaluation/viewer_template.html` | The inspector page (data embedded by `evaluate.py`) |
+| `evaluation/pam_view.py` | Data for the PAM viewer |
+| `evaluation/pam_view_template.html` | The PAM viewer page (data embedded by `view_pam.py`) |
+| `evaluation/page_fonts.py` | Computer Modern for the offline pages |
 | `evaluation/notes_template.html` | The notes page (data embedded by `notes.py`) |
 | `evaluation/fonts/` | Computer Modern web fonts for the notes page (from KaTeX, MIT licence) |
 | `evaluation/paths.py` | Output file names (source, model, target and actual rate) |
 | `evaluation/abx_template.html` | The ABX page (audio embedded by `abx.py`) |
 | `docs/listening.md` | ABX procedure, statistics, how to read the results |
-| `docs/evaluation.md` | What is measured and why; how to use the inspector |
+| `docs/evaluation.md` | What is measured and why; how to use the PAM viewer |
 | `docs/quantizer.md` | Specification of the quantizer, bitstream and bit allocation |
 | `prepare_inputs.py` | Builds the 48 kHz mono test excerpts |
 | `calibration/masking_fit.py` | Kernel fit to measured masking curves: prediction, exact Jacobian, least squares, leave-one-out |

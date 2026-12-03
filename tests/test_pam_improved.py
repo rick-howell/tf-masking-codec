@@ -47,10 +47,9 @@ def test_result_fields():
     x = 0.05 * np.random.default_rng(2).standard_normal(FS)
     X = mdct(x)
     r = analyze(x, X)
-    assert r.allowed_noise.shape == (X.shape[0], 49) == r.band_feature.shape
+    assert r.allowed_noise.shape == (X.shape[0], 49) == r.allowed_simultaneous.shape
     assert np.all(r.allowed_noise > 0)
     assert r.surface_db.shape == (4 * (X.shape[0] + 1), 1025)
-    assert np.all((r.band_feature >= 0) & (r.band_feature <= 1))
 
 
 def test_registered_and_round_trips():

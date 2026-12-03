@@ -1,6 +1,5 @@
-"""Tests for the evaluation metrics and viewer data (synthetic signals)."""
+"""Tests for the evaluation metrics (synthetic signals)."""
 
-import json
 
 import numpy as np
 from scipy.io import wavfile
@@ -10,7 +9,6 @@ from codec.bitstream import N_ACTIVE_BITS, band_bits, frame_layout
 from codec.decoder import decode_bytes, decode_frames, to_pcm16
 from codec.encoder import encode_array
 from codec.quantize import dequantize
-from evaluate import viewer_data
 from evaluation.metrics import (ENV_BLOCK, condition, detect_onsets,
                                 pre_echo, reference, summarize)
 
@@ -59,7 +57,7 @@ def test_pre_echo_sees_noise_before_onset_only():
     assert pb[0] > 20 and pa[0] < pb[0] - 50       # after-onset error ignored
 
 
-def test_condition_and_viewer_data(tmp_path):
+def test_condition_measures_both_versions(tmp_path):
     x = _burst_signal() + 0.01 * np.sin(2 * np.pi * 440 * np.arange(FS) / FS)
     ref = reference("synthetic", x)
     conds = []
@@ -75,6 +73,4 @@ def test_condition_and_viewer_data(tmp_path):
         row = summarize(ref, c)
         assert row["onsets"] == 1 and row["pre_echo_median_db"] is not None
         conds.append(c)
-    d = viewer_data({"synthetic": ref}, conds)
-    json.dumps(d)                                         # serializable
-    assert set(d["excerpts"]["synthetic"]["conditions"]["64"]) == {"baseline", "improved"}
+    assert [c.pam for c in conds] == ["baseline", "improved"]

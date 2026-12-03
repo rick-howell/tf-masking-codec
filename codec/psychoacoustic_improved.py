@@ -30,9 +30,6 @@ from .psychoacoustic import (EPS, PAMResult, _ath_power, _hann,
 from . import tf_masking as tf
 from .tf_kernel import kernel_db, temporal_gains
 
-FEATURE_LABEL = "Allowance lowered by temporal masking (0 to 20 dB)"
-
-
 @dataclass(frozen=True)
 class TFParams:
     """Parameters of the temporal axis (slopes at 1 kHz, ERB-scaled)."""
@@ -61,7 +58,6 @@ FITTED = TFParams(freq_slopes=FITTED_SLOPES)
 @dataclass
 class ImprovedResult(PAMResult):
     allowed_simultaneous: np.ndarray = field(default=None)   # (K, 49) baseline allowance
-    band_feature: np.ndarray | None = field(default=None)    # (K, 49) see FEATURE_LABEL
     surface_db: np.ndarray | None = field(default=None)      # (S, 1025) T(i, s), dB SPL
 
 
@@ -139,7 +135,6 @@ def analyze(x: np.ndarray, mdct_coeffs: np.ndarray | None = None,
         from .mdct import mdct
         mdct_coeffs = mdct(x)
     band_e = np.add.reduceat(mdct_coeffs ** 2, offsets[:-1], axis=1)
-    lowered_db = 10.0 * np.log10(allowed_sim / allowed)
     return ImprovedResult(
         spectrum_db=power_to_db_spl(p),
         masked_db=power_to_db_spl(np.maximum(glob - _ath_power(), 0.0)),
@@ -148,7 +143,6 @@ def analyze(x: np.ndarray, mdct_coeffs: np.ndarray | None = None,
         allowed_noise=allowed,
         smr_db=10.0 * np.log10((band_e + EPS) / (allowed + EPS)),
         allowed_simultaneous=allowed_sim,
-        band_feature=np.clip(lowered_db / 20.0, 0.0, 1.0),
         surface_db=power_to_db_spl(surface).astype(np.float32),
     )
 

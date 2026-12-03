@@ -1,16 +1,18 @@
-# Evaluation and the codec inspector
+# Evaluation and the PAM viewer
 
-Code: `evaluate.py`, `evaluation/metrics.py`, `evaluation/viewer_template.html`.
-Tests: `tests/test_evaluation.py`.
+Code: `evaluate.py`, `evaluation/metrics.py`; the viewer: `view_pam.py`,
+`evaluation/pam_view.py`, `evaluation/pam_view_template.html`.
+Tests: `tests/test_evaluation.py`, `tests/test_pam_view.py`.
 
 ```
 python run_all.py --excerpts speech harpsichord     # encode + decode first
-python evaluate.py --excerpts speech harpsichord    # tables + viewer
+python evaluate.py --excerpts speech harpsichord    # tables
+python view_pam.py                                  # outputs/pam_view.html
 ```
 
 Outputs: `outputs/evaluation.md`, `outputs/evaluation.csv` and
-`outputs/viewer.html`. The viewer is a self-contained page that works offline
-in any browser. By default only excerpts that have been encoded are
+`outputs/pam_view.html`. The viewer is a self-contained page that works
+offline in any browser; it plays the decoded files beside it. By default only excerpts that have been encoded are
 evaluated, so the held-out castanets excerpt stays out until its final run.
 
 ## Why a common reference
@@ -57,27 +59,25 @@ dominated by low-frequency error.
 (5th–95th percentile −3.6 … +1.8 dB), so the step sizes do what the
 quantizer specification says.
 
-## The inspector (`outputs/viewer.html`)
+## The PAM viewer (`outputs/pam_view.html`)
 
-* **Overview heatmap** (frames × bands): NMR of model A, NMR of B − A, SMR of
-  the input, bits of A, bits of B − A, or the improved PAM's per-band feature (if it sets `band_feature`). Click to select a frame
-  and band; ← → step frames, ↑ ↓ step bands. It opens on the frame and band
-  with the worst NMR of model A.
-* **Frame view:** for the selected frame, per band: input level, both
-  thresholds, measured noise and predicted floor for models A and B.
-  Underneath: bits per band, side by side.
-* **Readout:** for the selected band, A vs B: frame offset g, frame and band
-  bits, Rice parameter, step size, input level, both thresholds, the improved-PAM feature,
-  SMR, measured and predicted noise, NMR against each reference, actual rate.
-* **Band over time:** the selected band across the whole excerpt (input,
-  thresholds, noise of A and B), and its bits per frame.
-* **Error envelope:** ±170 ms around the selected frame at 2.67 ms
-  resolution, above 1.5 kHz or full band. The frame's 2048-sample window is
-  shaded and detected onsets are marked. This is where pre-echo is visible:
-  a 43 ms frame averages it away, so band-level views cannot show it.
-* **Pre-echo table:** every detected onset with A, B and B − A. Click a row
-  to jump to it.
+One page that shows what the improved PAM does, built by `view_pam.py`
+from the input and the files in `outputs/` (nothing is re-encoded).
 
-Models A and B can be any encoded PAMs, if
-they were encoded (`run_all.py --pams ...`) and evaluated
-(`evaluate.py --pams ...`).
+* **Overview:** the input level per frame, and how much stricter the improved
+  allowance is than the baseline's (mean over the 49 bands), with detected
+  onsets. Click or drag to choose a frame; the arrow keys step one frame
+  (Shift: ten). It opens on the frame the surface changes most.
+* **Readout:** the frame's time, how much stricter the allowance is (mean and
+  largest band), and the bits each version spent on it at the chosen rate.
+* **Masking curves:** input spectrum, baseline curve and improved curve of the
+  frame, on a log-frequency axis (the report's masking figure, for any frame).
+* **Surface:** the time-frequency surface ±64 ms around the frame, minus the
+  baseline curve of the frame that owns each sub-block. Blue is stricter,
+  orange more lenient. Click to move to that time.
+* **Listen:** 1.6 s of the original, baseline and improved files around the
+  frame. The original comes from `prepared/`, so it plays only in the full
+  project folder.
+
+Every canvas has a fixed height and takes its width from the page; redrawing
+never changes any size, so clicking can not stretch the page.

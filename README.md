@@ -201,8 +201,8 @@ allocation over frames.
 
 ## Report
 
-The report is a JAES-template LaTeX project in `report/` (`report/report.pdf`
-is the built copy). To rebuild its tables and figures after rerunning the
+The report is a JAES-template LaTeX project in `report/`, with the built PDF
+beside it. To rebuild its tables and figures after rerunning the
 codec, the evaluation, the ABX scoring and the fit:
 
 ```
@@ -213,6 +213,19 @@ codec, the evaluation, the ABX scoring and the fit:
 
 Build with `pdflatex main && bibtex main && pdflatex main && pdflatex main`
 (needs the newtx fonts), or upload `report_overleaf.zip` to Overleaf.
+
+## Submission
+
+```
+.venv/Scripts/python make_submission.py --check
+```
+
+Rebuilds `report_overleaf.zip` and `FinalProject_submission.zip`: source,
+encoded and decoded files, prepared inputs and EBU originals, results,
+figures, listening results and the report. It leaves out the environment,
+caches, git data, the reference papers, the assignment page and the ABX
+pages. `--check` unpacks the zip into a temporary folder and runs the tests
+there.
 
 ## Layout
 
@@ -254,6 +267,7 @@ Build with `pdflatex main && bibtex main && pdflatex main && pdflatex main`
 | `docs/evaluation.md` | What is measured and why; how to use the PAM viewer |
 | `docs/quantizer.md` | Specification of the quantizer, bitstream and bit allocation |
 | `prepare_inputs.py` | Builds the 48 kHz mono test excerpts |
+| `make_submission.py` | Builds `FinalProject_submission.zip` (and `report_overleaf.zip`) |
 | `calibration/masking_fit.py` | Kernel fit to measured masking curves: prediction, exact Jacobian, least squares, leave-one-out |
 | `fit_masking_curves.py` | Runs the fit on the lab data; table and figure |
 | `data/masking_summary.csv` | The author's masked thresholds from the masking-curves lab |
